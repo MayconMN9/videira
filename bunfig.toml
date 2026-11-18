@@ -1,0 +1,3 @@
+# O Expo (Metro) precisa das dependências içadas para a raiz do monorepo.
+[install]
+linker = "hoisted"

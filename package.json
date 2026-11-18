@@ -1,0 +1,27 @@
+{
+  "name": "videira",
+  "private": true,
+  "description": "App da Igreja Videira Goianira: app do membro (Expo), painel web (TanStack Start) e banco (Supabase).",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "painel": "bun --cwd apps/painel run dev",
+    "painel:build": "bun --cwd apps/painel run build",
+    "painel:servidor": "bun --cwd apps/painel run start",
+    "app": "bun --cwd apps/app run start",
+    "app:web": "bun --cwd apps/app run web",
+    "tokens": "bun packages/tokens/gerar.ts",
+    "test": "bun test packages",
+    "typecheck": "bun --cwd packages/dados run typecheck && bun --cwd apps/painel run typecheck && bun --cwd apps/app run typecheck",
+    "seed": "bun packages/dados/gerar-seed.ts"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "@types/bun": "^1.3.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.1"
+  }
+}

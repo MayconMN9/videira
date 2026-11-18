@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@import "@videira/tokens/tokens.css";
+
+/* Cores só por token (design-system/tokens.json). O tema vem de data-theme no <html>. */
+@theme inline {
+  --color-fundo: var(--bg-grouped);
+  --color-base: var(--bg-base);
+  --color-superficie: var(--bg-elevated);
+  --color-superficie-2: var(--bg-elevated-2);
+  --color-texto: var(--label-primary);
+  --color-texto-2: var(--label-secondary);
+  --color-texto-3: var(--label-tertiary);
+  --color-desligado: var(--label-disabled);
+  --color-icone: var(--icon-subtle);
+  --color-tint: var(--tint);
+  --color-tint-suave: var(--tint-soft);
+  --color-primaria: var(--fill-primary);
+  --color-primaria-pressionada: var(--fill-primary-pressed);
+  --color-sobre-primaria: var(--label-on-primary);
+  --color-perigo: var(--fill-danger);
+  --color-sobre-perigo: var(--label-on-danger);
+  --color-magenta: var(--accent-magenta);
+  --color-magenta-suave: var(--accent-magenta-soft);
+  --color-sucesso: var(--status-success);
+  --color-atencao: var(--status-warning);
+  --color-erro: var(--status-danger);
+  --color-info: var(--status-info);
+  --color-atencao-suave: var(--status-warning-soft);
+  --color-erro-suave: var(--status-danger-soft);
+  --color-info-suave: var(--status-info-soft);
+  --color-separador: var(--separator);
+  --color-borda: var(--border-control);
+  --color-borda-cartao: var(--border-card);
+  --color-controle: var(--fill-control);
+  --color-veu: var(--scrim);
+  --color-grafico-1: var(--chart-1);
+  --color-grafico-2: var(--chart-2);
+  --color-grafico-3: var(--chart-3);
+  --color-foco: var(--focus-ring);
+
+  --font-sans: -apple-system, "SF Pro Text", "SF Pro Display", Roboto, "Segoe UI", system-ui, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --shadow-flutuante: var(--shadow-floating);
+}
+
+html {
+  background: var(--bg-grouped);
+  color: var(--label-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Números alinhados em tabelas e totais. */
+.numeros {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cartão: superfície elevada com a borda que só aparece no alto contraste. */
+.cartao {
+  background: var(--bg-elevated);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--border-card);
+}
+
+@media print {
+  .nao-imprimir {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

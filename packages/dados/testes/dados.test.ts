@@ -1,0 +1,174 @@
+import { describe, expect, test } from "bun:test";
+import {
+  CODIGO_DEMO, HOJE_DEMO, MES_DEMO, RepositorioDemo, crc16, criarExemplo, dataPorExtenso, diaEHora, doMes, hora, iniciais, intervalo,
+  lerPix, lerReais, mascararReais, mascararTelefone, normalizarTelefone, pixCopiaECola, pixValido, podeAprovar, quando, reais,
+  reaisComSinal, saldos, telefone, telefoneMascarado, totais,
+} from "../src";
+
+const R = (v: string) => v.replace(/ /g, " ").replace(/−/g, "-");
+
+describe("formato", () => {
+  test("dinheiro", () => {
+    expect(R(reais(189_000))).toBe("R$ 1.890,00");
+    expect(R(reais(18_650))).toBe("R$ 186,50");
+    expect(R(reaisComSinal(348_000, "entrada"))).toBe("+ R$ 3.480,00");
+    expect(R(reaisComSinal(112_640, "saida"))).toBe("- R$ 1.126,40");
+    expect(lerReais("R$ 1.890,00")).toBe(189_000);
+    expect(lerReais("186,4")).toBe(18_640);
+    expect(lerReais("1.890")).toBe(189_000);
+    expect(mascararReais("18640").valor).toBe(18_640);
+  });
+
+  test("datas no fuso da igreja", () => {
+    expect(dataPorExtenso("2026-11-18")).toBe("Quarta-feira, 18 de novembro");
+    expect(hora("2026-11-18T19:30:00-03:00")).toBe("19h30");
+    expect(hora("2026-11-20T23:00:00Z")).toBe("20h");
+    expect(diaEHora("2026-11-20T20:00:00-03:00")).toBe("Sexta, 20h");
+    expect(intervalo("2027-02-13T19:00:00-03:00", "2027-02-15T16:00:00-03:00")).toBe("13 a 15 de fevereiro");
+    expect(quando("2026-11-18T19:10:00-03:00", "2026-11-18T19:42:00-03:00")).toBe("agora");
+    expect(quando("2026-11-17T11:00:00-03:00", "2026-11-18T19:42:00-03:00")).toBe("ontem");
+    expect(quando("2026-11-16T09:30:00-03:00", "2026-11-18T19:42:00-03:00")).toBe("há 2 dias");
+  });
+
+  test("telefone e nomes", () => {
+    expect(normalizarTelefone("(62) 9 9999-7735")).toBe("5562999997735");
+    expect(telefone("5562999997735")).toBe("(62) 9 9999-7735");
+    expect(telefoneMascarado("5562998124410")).toBe("(62) 9 ••••-4410");
+    expect(mascararTelefone("62999997735")).toBe("(62) 9 9999-7735");
+    expect(iniciais("Pr. Marcos Oliveira")).toBe("MO");
+    expect(iniciais("Ana Beatriz Rocha")).toBe("AR");
+  });
+});
+
+describe("Pix copia e cola", () => {
+  test("CRC16 confere com o valor de referência", () => {
+    expect(crc16("123456789")).toBe("29B1");
+  });
+
+  test("código traz a chave, o valor e o recebedor", () => {
+    const codigo = pixCopiaECola({ chave: "financeiro@videiragoianira.org.br", nomeRecebedor: "Igreja Videira Goiânira", cidade: "Goianira", valor: 15_000, txid: "VG123" });
+    expect(pixValido(codigo)).toBe(true);
+    const c = lerPix(codigo);
+    expect(c["54"]).toBe("150.00");
+    expect(c["59"]).toBe("IGREJA VIDEIRA GOIANIRA");
+    expect(c["58"]).toBe("BR");
+    expect(c["26"]).toContain("br.gov.bcb.pix");
+    expect(pixValido(`${codigo.slice(0, -1)}0`)).toBe(codigo.endsWith("0"));
+  });
+});
+
+describe("dados de exemplo fecham com as telas", () => {
+  const base = criarExemplo();
+  const nov = doMes(base.lancamentos, MES_DEMO);
+
+  test("tesouraria de novembro", () => {
+    const t = totais(nov);
+    expect(t.entradas).toBe(4_892_000);
+    expect(t.saidas).toBe(4_231_000);
+    expect(t.resultado).toBe(661_000);
+  });
+
+  test("saldos das contas hoje", () => {
+    const s = Object.fromEntries(saldos(base.contas, base.lancamentos, HOJE_DEMO).map((x) => [x.conta.id, x.saldo]));
+    expect(s["conta-banco"]).toBe(2_431_000);
+    expect(s["conta-pix"]).toBe(592_000);
+    expect(s["conta-caixa"]).toBe(125_000);
+    for (const c of base.contas) expect(c.saldoInicial).toBeGreaterThanOrEqual(0);
+  });
+
+  test("três despesas esperando aprovação, R$ 2.340,00", () => {
+    const pendentes = base.lancamentos.filter((l) => l.situacao === "para_aprovar");
+    expect(pendentes.length).toBe(3);
+    expect(pendentes.reduce((s, l) => s + l.valor, 0)).toBe(234_000);
+  });
+
+  test("acampamento: 82 de 120, 6 aguardando, Rafael com o ingresso VG-7Q4K-2M", () => {
+    const ins = base.inscricoes.filter((i) => i.eventoId === "ev-acampamento");
+    expect(ins.length).toBe(82);
+    expect(ins.filter((i) => i.situacao === "aguardando_pagamento").length).toBe(6);
+    expect(ins.find((i) => i.pessoaId === "p-rafael")?.codigo).toBe("VG-7Q4K-2M");
+  });
+
+  test("contribuições do Rafael em 2026: R$ 1.990,00 em 23", () => {
+    const r = base.lancamentos.filter((l) => l.contribuinteId === "p-rafael" && l.data.startsWith("2026"));
+    expect(r.length).toBe(23);
+    expect(r.reduce((s, l) => s + l.valor, 0)).toBe(199_000);
+  });
+});
+
+describe("regras", () => {
+  const ana = { id: "p-ana", papeis: ["tesouraria" as const] };
+  const marcos = { id: "p-marcos", papeis: ["pastor" as const] };
+  const cadeiras = { situacao: "para_aprovar" as const, criadoPorId: "p-ana", valor: 189_000, tipo: "saida" as const };
+
+  test("quem lança não aprova", () => {
+    expect(podeAprovar(ana, cadeiras).pode).toBe(false);
+  });
+  test("acima de R$ 1.000,00 só pastor", () => {
+    expect(podeAprovar({ id: "p-x", papeis: ["tesouraria"] }, cadeiras).pode).toBe(false);
+    expect(podeAprovar(marcos, cadeiras).pode).toBe(true);
+  });
+  test("abaixo, a tesouraria aprova o que outra pessoa lançou", () => {
+    expect(podeAprovar(ana, { ...cadeiras, criadoPorId: "p-thiago", valor: 28_000 }).pode).toBe(true);
+  });
+});
+
+describe("fonte de demonstração", () => {
+  test("entrar pelo celular, contribuir e ver o Pix confirmado", async () => {
+    const repo = new RepositorioDemo();
+    await repo.enviarCodigo("(62) 9 9999-7735", "whatsapp");
+    expect(repo.confirmarCodigo("(62) 9 9999-7735", "000000")).rejects.toThrow();
+    const r = await repo.confirmarCodigo("(62) 9 9999-7735", CODIGO_DEMO);
+    expect(r.precisaConsentimento).toBe(false);
+    expect((await repo.sessao())?.pessoa.nome).toBe("Rafael Souza");
+    const c = await repo.contribuir({ categoria: "dizimo", valor: 15_000 });
+    expect(c.lancamento.situacao).toBe("aguardando_pagamento");
+    expect(pixValido(c.pixCopiaECola)).toBe(true);
+    await repo.simularPixPago(c.lancamento.id);
+    expect((await repo.contribuicao(c.lancamento.id)).lancamento.situacao).toBe("conciliado");
+  });
+
+  test("membro não vê a tesouraria; o pastor aprova as cadeiras", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-rafael" });
+    expect(repo.resumoTesouraria(MES_DEMO)).rejects.toThrow();
+    await repo.entrarComo("p-ana");
+    expect(repo.aprovar("l-p01")).rejects.toThrow(/Quem lança não aprova/);
+    await repo.entrarComo("p-marcos");
+    const resumo = await repo.resumoTesouraria(MES_DEMO);
+    expect(resumo.paraAprovar.queEuPossoAprovar).toBe(3);
+    await repo.aprovar("l-p01");
+    const depois = await repo.resumoTesouraria(MES_DEMO);
+    expect(depois.saidas).toBe(4_231_000 + 189_000);
+  });
+
+  test("estorno não apaga: cria o lançamento contrário", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-ana" });
+    const antes = await repo.resumoTesouraria(MES_DEMO);
+    await repo.estornar("l-s09", "Valor lançado errado");
+    const depois = await repo.resumoTesouraria(MES_DEMO);
+    expect(depois.saidas).toBe(antes.saidas - 64_000);
+    expect(repo.estornar("l-s09", "de novo")).rejects.toThrow(/já foi estornado/);
+  });
+
+  test("chamada da Raiz: Bruna com três faltas seguidas e João Pedro visitante", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-marcos" });
+    const { itens } = await repo.chamada("cel-raiz");
+    expect(itens.find((i) => i.nome === "Bruna Duarte")?.faltasSeguidas).toBe(3);
+    expect(itens.find((i) => i.visitante)?.nome).toBe("João Pedro");
+    expect(itens.filter((i) => !i.visitante).length).toBe(14);
+  });
+
+  test("aviso urgente só sai de pastor", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-helena" });
+    expect(repo.enviarAviso({ tipo: "urgente", titulo: "Teste", texto: "Teste", publico: "todos" })).rejects.toThrow(/pastores/);
+    const a = await repo.enviarAviso({ tipo: "importante", titulo: "Teste", texto: "Teste", publico: "todos" });
+    expect(a.tipo).toBe("importante");
+  });
+});
+
+test("todo ingresso tem código único", () => {
+  const base = criarExemplo();
+  const codigos = base.inscricoes.map((i) => i.codigo);
+  expect(codigos.every((c) => /^VG-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(c))).toBe(true);
+  expect(new Set(codigos).size).toBe(codigos.length);
+});

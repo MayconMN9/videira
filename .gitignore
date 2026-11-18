@@ -1,0 +1,25 @@
+# Dependências e builds
+node_modules/
+dist/
+.output/
+.nitro/
+.tanstack/
+.vinxi/
+web-build/
+.expo/
+expo-env.d.ts
+*.tsbuildinfo
+
+# Segredos: nunca no Git
+.env
+.env.*
+!.env.exemplo
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log
+
+# Supabase local
+supabase/.branches/
+supabase/.temp/
