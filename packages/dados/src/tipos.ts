@@ -289,7 +289,7 @@ export interface Versiculo {
   referencia: string;
   texto: string;
   versao: string;
-  /** "SAL.23" para abrir o capítulo. */
+  /** Capítulo no formato USFM, como "PSA.23", para abrir na Bíblia. */
   capitulo: string;
 }
 

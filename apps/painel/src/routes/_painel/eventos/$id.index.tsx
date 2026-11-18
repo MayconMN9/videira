@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { dataCurta, fazCheckIn, hora, intervalo, editaEventos, reais, type Inscricao } from "@videira/dados";
+import { dataCurta, fazCheckIn, hora, intervalo, editaEventos, reais, veTesouraria, type Inscricao } from "@videira/dados";
 import { Download, Pencil, Search } from "lucide-react";
 import { useState } from "react";
 import { BarraOrcamento } from "@/componentes/Graficos";
@@ -52,6 +52,7 @@ function ResumoEvento() {
   const centro = centros.data?.find((c) => c.id === e.centroId)?.nome;
   const podeEditar = sessao ? editaEventos(sessao.pessoa) : false;
   const podeCheckIn = sessao ? fazCheckIn(sessao.pessoa) : false;
+  const podeConfirmarPagamento = sessao ? veTesouraria(sessao.pessoa) || editaEventos(sessao.pessoa) : false;
 
   async function exportar() {
     const lista = await repo.inscricoes(id);
@@ -168,7 +169,15 @@ function ResumoEvento() {
                       <tr key={i.id}>
                         <td className={cn(td, "font-semibold")}>{i.nome}</td>
                         <td className={cn(td, "numeros text-right")}>{i.idade ?? "—"}</td>
-                        <td className={td}>{pagamento(i)}</td>
+                        <td className={td}>
+                          {i.situacao === "aguardando_pagamento" && podeConfirmarPagamento ? (
+                            <Botao pequeno variante="tingida" onClick={() => {
+                              if (confirm(`Confirmar o Pix de ${reais(i.valor)} de ${i.nome}? Confira antes no extrato.`)) {
+                                acao.mutate(async () => { await repo.confirmarPagamentoInscricao(i.id); setResultado({ ok: true, mensagem: `Pagamento de ${i.nome} confirmado.` }); });
+                              }
+                            }}>Aguardando Pix · confirmar</Botao>
+                          ) : pagamento(i)}
+                        </td>
                         <td className={td}>
                           {i.autorizacao === "nao_precisa" ? <span className="text-texto-2">Não precisa</span>
                             : i.autorizacao === "autorizada" ? <Selo tom="sucesso">{i.autorizadoPor ?? "Autorizada"}</Selo>

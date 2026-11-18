@@ -267,6 +267,7 @@ export function criarExemplo(): Base {
       confirmadosIds: ["p-anabeatriz", "p-carlos", "p-debora", "p-fernanda", "p-gabriel", "p-igor", "p-joana", "p-paula"],
       presentesIds: null, visitantesIds: ["p-joao"],
     },
+    { id: "enc-raiz-1125", celulaId: "cel-raiz", data: "2026-11-25", horario: "15:00", local: "Casa do Pr. Marcos · Setor Norte", estudoTitulo: null, estudoResumo: null, confirmadosIds: [], presentesIds: null, visitantesIds: [] },
     // Ramos
     { id: "enc-ramos-1106", celulaId: "cel-ramos", data: "2026-11-06", horario: "20:00", local: "Casa da família Oliveira · Setor Sul", estudoTitulo: null, estudoResumo: null, confirmadosIds: [], presentesIds: sem(ramos, "p-carla"), visitantesIds: [] },
     { id: "enc-ramos-1113", celulaId: "cel-ramos", data: "2026-11-13", horario: "20:00", local: "Casa da família Oliveira · Setor Sul", estudoTitulo: null, estudoResumo: null, confirmadosIds: [], presentesIds: sem(ramos, "p-felipe"), visitantesIds: [] },

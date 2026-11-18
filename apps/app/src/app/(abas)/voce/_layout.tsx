@@ -1,0 +1,19 @@
+import { Stack } from "expo-router";
+import { tituloGrande, useCabecalho } from "@/ui/cabecalho";
+
+export default function LayoutVoce() {
+  const cabecalho = useCabecalho();
+  return (
+    <Stack screenOptions={cabecalho}>
+      <Stack.Screen name="index" options={{ title: "Você", headerLargeTitle: tituloGrande }} />
+      <Stack.Screen name="contribuicoes" options={{ title: "Minhas contribuições" }} />
+      <Stack.Screen name="privacidade" options={{ title: "Privacidade e dados" }} />
+      <Stack.Screen name="tesouraria" options={{ title: "Tesouraria" }} />
+      <Stack.Screen name="aprovar" options={{ title: "Aprovar despesas" }} />
+      <Stack.Screen name="despesa" options={{ title: "Pedir uma despesa" }} />
+      <Stack.Screen name="chamada" options={{ title: "Chamada da célula" }} />
+      <Stack.Screen name="aviso" options={{ title: "Enviar aviso" }} />
+      <Stack.Screen name="checkin" options={{ title: "Check-in de eventos" }} />
+    </Stack>
+  );
+}

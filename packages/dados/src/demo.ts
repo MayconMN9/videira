@@ -6,6 +6,7 @@
 import { agrupar, doMes, paraAprovar, pixParaConciliar, saldos, semNota, serieMensal, totais, usoDoOrcamento, vencimentos, efeito } from "./calculos";
 import { AGORA_DEMO, HOJE_DEMO, PESSOAS_DE_EXEMPLO, TRECHOS_BIBLIA, criarExemplo, type Base, type EncontroBase } from "./exemplo";
 import { contem, dataISO, diasEntre, idade, momento, normalizarTelefone, somarDias, somarMeses } from "./formato";
+import { abrirReferencia, tituloDoCapitulo } from "./biblia";
 import { gerarTxid, pixCopiaECola } from "./pix";
 import {
   cuidaDePessoas, editaEventos, fazCheckIn, lancaNaTesouraria, pedeDespesa, podeAprovar, podeEditarLancamento,
@@ -18,7 +19,7 @@ import type {
   ResumoTesouraria, VisaoGeral,
 } from "./repositorio";
 import type {
-  Aviso, Celula, Consentimento, Encontro, Evento, Id, Inscricao, ItemAgenda, ItemChamada, Lancamento, Marcador,
+  Aviso, CapituloBiblia, Celula, Consentimento, Encontro, Evento, Id, Inscricao, ItemAgenda, ItemChamada, Lancamento, Marcador,
   Pessoa, Preferencias, PublicoAviso, Sessao, SituacaoEvento, Versiculo,
 } from "./tipos";
 
@@ -38,8 +39,27 @@ export interface Armazenamento {
 
 const PREFERENCIAS_PADRAO: Preferencias = { diretorio: true, aniversario: false, fotos: false, avisosWhatsapp: false, avisosPush: true };
 
+/** Cópia simples: os dados da demonstração são só texto, número, verdadeiro/falso, listas e objetos. */
+function copiar<T>(valor: T): T {
+  return valor === undefined ? valor : (JSON.parse(JSON.stringify(valor)) as T);
+}
+
+/**
+ * A demonstração guarda tudo em objetos na memória. Para quem usa (o app e o painel, com cache do React Query)
+ * nunca segurar um objeto que muda por baixo, toda resposta assíncrona sai como cópia.
+ */
 export function criarRepositorioDemo(opcoes: { armazenamento?: Armazenamento; pessoaInicial?: Id | null } = {}): RepositorioDemo {
-  return new RepositorioDemo(opcoes);
+  const repo = new RepositorioDemo(opcoes);
+  return new Proxy(repo, {
+    get(alvo, nome, receptor) {
+      const valor = Reflect.get(alvo, nome, receptor);
+      if (typeof valor !== "function") return valor;
+      return (...args: unknown[]) => {
+        const r = (valor as (...a: unknown[]) => unknown).apply(alvo, args);
+        return r instanceof Promise ? r.then(copiar) : r;
+      };
+    },
+  });
 }
 
 export class RepositorioDemo implements Repositorio {
@@ -118,7 +138,7 @@ export class RepositorioDemo implements Repositorio {
 
   private avisar() {
     const s = this.sessaoAtual();
-    for (const o of this.ouvintes) o(s);
+    for (const o of this.ouvintes) o(copiar(s));
   }
 
   async sessao() {
@@ -300,12 +320,14 @@ export class RepositorioDemo implements Repositorio {
     return { referencia: "Salmos 23.1", texto: "O Senhor é o meu pastor; nada me faltará.", versao: "ARA", capitulo: "PSA.23" };
   }
 
-  async capitulo(referencia: string) {
-    const t = TRECHOS_BIBLIA[referencia] ?? TRECHOS_BIBLIA["PSA.23"];
-    if (!t) throw new ErroDeRegra("Capítulo não encontrado.");
+  async capitulo(referencia: string): Promise<CapituloBiblia> {
+    if (!abrirReferencia(referencia)) throw new ErroDeRegra("Capítulo não encontrado.");
+    const t = TRECHOS_BIBLIA[referencia];
     return {
-      referencia, titulo: t.titulo, subtitulo: t.subtitulo, versao: "ARA", versiculos: t.versiculos,
-      aviso: "Na demonstração aparecem só alguns versículos. O texto completo chega pela versão licenciada (YouVersion), pelo servidor.",
+      referencia, titulo: t?.titulo ?? tituloDoCapitulo(referencia), subtitulo: t?.subtitulo ?? null, versao: "ARA", versiculos: t?.versiculos ?? [],
+      aviso: t
+        ? "Na demonstração aparecem só alguns versículos. O texto completo chega pela versão licenciada (YouVersion), pelo servidor."
+        : "Na demonstração só Salmo 23, João 15 e Filipenses 4 têm texto. A Bíblia completa chega pela versão licenciada (YouVersion), pelo servidor.",
     };
   }
 
@@ -1035,6 +1057,18 @@ export class RepositorioDemo implements Repositorio {
     this.exigir(fazCheckIn(this.eu()), "O check-in é da equipe do evento.");
     const i = this.base.inscricoes.find((x) => x.id === inscricaoId);
     if (i) i.checkInEm = null;
+    this.gravar();
+  }
+
+  async confirmarPagamentoInscricao(inscricaoId: Id) {
+    await this.pronto();
+    const p = this.eu();
+    this.exigir(veTesouraria(p) || editaEventos(p), "Só a tesouraria, a secretaria ou a equipe do evento confirmam pagamentos.");
+    const i = this.base.inscricoes.find((x) => x.id === inscricaoId);
+    if (!i) throw new ErroDeRegra("Inscrição não encontrada.");
+    if (i.situacao !== "aguardando_pagamento") throw new ErroDeRegra("Esta inscrição não está aguardando pagamento.");
+    i.situacao = "confirmada";
+    i.pagoEm = this.carimbo();
     this.gravar();
   }
 

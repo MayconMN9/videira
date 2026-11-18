@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "Videira Goianira",
+    "slug": "videira-goianira",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "videira",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/images/icon.png",
+      "supportsTablet": true,
+      "bundleIdentifier": "br.org.videiragoianira.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "A câmera lê o QR dos ingressos no check-in e fotografa notas fiscais de despesas.",
+        "NSPhotoLibraryUsageDescription": "Para anexar a foto da nota fiscal de uma despesa."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#007434",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "br.org.videiragoianira.app"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Videira Goianira",
+      "shortName": "Videira",
+      "themeColor": "#007434",
+      "backgroundColor": "#eff4f4"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#eff4f4",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 112,
+          "dark": {
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "A câmera lê o QR dos ingressos no check-in e fotografa notas fiscais de despesas.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Para anexar a foto da nota fiscal de uma despesa."
+        }
+      ],
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

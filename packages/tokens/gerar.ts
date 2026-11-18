@@ -21,11 +21,11 @@ function camel(nome: string): string {
   return nome.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 }
 
-// Resolve var(--x) dentro do mesmo tema.
+// Resolve var(--x) e {x} dentro do mesmo tema.
 function valorNoTema(token: Token, tema: string, vistos = new Set<string>()): string {
   const bruto = typeof token.value === "string" ? token.value : token.value[tema];
   if (bruto === undefined) throw new Error(`Token ${token.name} sem valor no tema ${tema}`);
-  const ref = /^var\(--([a-z0-9-]+)\)$/.exec(bruto.trim());
+  const ref = /^var\(--([a-z0-9-]+)\)$/.exec(bruto.trim()) ?? /^\{([a-z0-9-]+)\}$/.exec(bruto.trim());
   if (!ref) return bruto.trim();
   const alvo = cores.find((c) => c.name === ref[1]);
   if (!alvo || vistos.has(alvo.name)) throw new Error(`Referência inválida em ${token.name}: ${bruto}`);

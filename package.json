@@ -7,15 +7,19 @@
     "packages/*"
   ],
   "scripts": {
-    "painel": "bun --cwd apps/painel run dev",
-    "painel:build": "bun --cwd apps/painel run build",
-    "painel:servidor": "bun --cwd apps/painel run start",
-    "app": "bun --cwd apps/app run start",
-    "app:web": "bun --cwd apps/app run web",
+    "painel": "bun run --cwd apps/painel dev",
+    "painel:build": "bun run --cwd apps/painel build",
+    "painel:servidor": "bun run --cwd apps/painel start",
+    "app": "bun run --cwd apps/app start",
+    "app:web": "bun run --cwd apps/app web",
+    "app:web:exportar": "bun run --cwd apps/app exportar-web",
+    "servidor:preparar": "bun run painel:build && bun run app:web:exportar",
+    "servidor": "bun scripts/servidor.ts",
     "tokens": "bun packages/tokens/gerar.ts",
+    "seed": "bun packages/dados/gerar-seed.ts",
     "test": "bun test packages",
-    "typecheck": "bun --cwd packages/dados run typecheck && bun --cwd apps/painel run typecheck && bun --cwd apps/app run typecheck",
-    "seed": "bun packages/dados/gerar-seed.ts"
+    "test:banco": "bash supabase/testes/rodar.sh",
+    "typecheck": "bun run --cwd packages/dados typecheck && bun run --cwd apps/painel typecheck && bun run --cwd apps/app typecheck"
   },
   "devDependencies": {
     "typescript": "~6.0.3",

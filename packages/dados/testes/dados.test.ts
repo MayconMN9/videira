@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CODIGO_DEMO, HOJE_DEMO, MES_DEMO, RepositorioDemo, crc16, criarExemplo, dataPorExtenso, diaEHora, doMes, hora, iniciais, intervalo,
   lerPix, lerReais, mascararReais, mascararTelefone, normalizarTelefone, pixCopiaECola, pixValido, podeAprovar, quando, reais,
-  reaisComSinal, saldos, telefone, telefoneMascarado, totais,
+  reaisComSinal, saldos, telefone, telefoneMascarado, totais, LIVROS, capituloVizinho, lerReferencia, referenciaHumana, tituloDoCapitulo,
 } from "../src";
 
 const R = (v: string) => v.replace(/ /g, " ").replace(/−/g, "-");
@@ -171,4 +171,49 @@ test("todo ingresso tem código único", () => {
   const codigos = base.inscricoes.map((i) => i.codigo);
   expect(codigos.every((c) => /^VG-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(c))).toBe(true);
   expect(new Set(codigos).size).toBe(codigos.length);
+});
+
+describe("Bíblia", () => {
+  test("66 livros e 1.189 capítulos", () => {
+    expect(LIVROS.length).toBe(66);
+    expect(LIVROS.reduce((s, l) => s + l.capitulos, 0)).toBe(1189);
+  });
+
+  test("títulos, vizinhos e referências escritas por gente", () => {
+    expect(tituloDoCapitulo("PSA.23")).toBe("Salmo 23");
+    expect(tituloDoCapitulo("1CO.13")).toBe("1 Coríntios 13");
+    expect(capituloVizinho("MAL.4", 1)).toBe("MAT.1");
+    expect(capituloVizinho("GEN.1", -1)).toBeNull();
+    expect(capituloVizinho("REV.22", 1)).toBeNull();
+    expect(lerReferencia("Salmos 23.1")).toEqual({ capitulo: "PSA.23", versiculo: 1 });
+    expect(lerReferencia("Jo 3:16")).toEqual({ capitulo: "JHN.3", versiculo: 16 });
+    expect(lerReferencia("Jó 1")).toEqual({ capitulo: "JOB.1", versiculo: null });
+    expect(lerReferencia("1 coríntios 13")).toEqual({ capitulo: "1CO.13", versiculo: null });
+    expect(lerReferencia("Filipenses 4.13")).toEqual({ capitulo: "PHP.4", versiculo: 13 });
+    expect(lerReferencia("ex 20")).toEqual({ capitulo: "EXO.20", versiculo: null });
+    expect(lerReferencia("Salmos 151")).toBeNull();
+    expect(referenciaHumana("PSA.23", 1)).toBe("Salmos 23.1");
+  });
+
+  test("capítulo sem texto na demonstração vem com título certo e aviso", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-rafael" });
+    const c = await repo.capitulo("GEN.1");
+    expect(c.titulo).toBe("Gênesis 1");
+    expect(c.versiculos.length).toBe(0);
+    expect(c.aviso).toBeTruthy();
+    expect(repo.capitulo("XYZ.1")).rejects.toThrow(/não encontrado/);
+  });
+});
+
+test("pagamento da inscrição: a equipe confirma, o membro não", async () => {
+  const equipe = new RepositorioDemo({ pessoaInicial: "p-bruno" });
+  const pendente = (await equipe.inscricoes("ev-acampamento")).find((i) => i.situacao === "aguardando_pagamento");
+  expect(pendente).toBeTruthy();
+  await equipe.confirmarPagamentoInscricao(pendente!.id);
+  const depois = (await equipe.inscricoes("ev-acampamento")).find((i) => i.id === pendente!.id);
+  expect(depois?.situacao).toBe("confirmada");
+  expect(depois?.pagoEm).toBeTruthy();
+  expect(equipe.confirmarPagamentoInscricao(pendente!.id)).rejects.toThrow(/não está aguardando/);
+  const membro = new RepositorioDemo({ pessoaInicial: "p-rafael" });
+  expect(membro.confirmarPagamentoInscricao(pendente!.id)).rejects.toThrow(/Só a tesouraria/);
 });

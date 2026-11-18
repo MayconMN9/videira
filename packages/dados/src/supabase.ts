@@ -5,6 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agrupar, doMes, efeito, paraAprovar, pixParaConciliar, semNota, serieMensal, totais, usoDoOrcamento, vencimentos } from "./calculos";
 import { planilha, rubricaPorDescricao } from "./demo";
+import { abrirReferencia, tituloDoCapitulo } from "./biblia";
 import { TRECHOS_BIBLIA } from "./exemplo";
 import { dataISO, diasEntre, normalizarTelefone, somarDias, somarMeses } from "./formato";
 import { pixCopiaECola } from "./pix";
@@ -276,10 +277,10 @@ export class RepositorioSupabase implements Repositorio {
     // Enquanto ela não existe, mostra o trecho de exemplo e avisa.
     const { data, error } = await this.db.functions.invoke("biblia", { body: { referencia } });
     if (!error && data?.versiculos) return data as CapituloBiblia;
-    const t = TRECHOS_BIBLIA[referencia] ?? TRECHOS_BIBLIA["PSA.23"];
-    if (!t) throw new Error("Capítulo não encontrado.");
+    if (!abrirReferencia(referencia)) throw new Error("Capítulo não encontrado.");
+    const t = TRECHOS_BIBLIA[referencia];
     return {
-      referencia, titulo: t.titulo, subtitulo: t.subtitulo, versao: "ARA", versiculos: t.versiculos,
+      referencia, titulo: t?.titulo ?? tituloDoCapitulo(referencia), subtitulo: t?.subtitulo ?? null, versao: "ARA", versiculos: t?.versiculos ?? [],
       aviso: "A Bíblia completa aparece quando a versão licenciada (YouVersion) estiver ligada no servidor.",
     };
   }
@@ -766,6 +767,10 @@ export class RepositorioSupabase implements Repositorio {
 
   async desfazerCheckIn(inscricaoId: Id) {
     await ok(this.db.rpc("desfazer_check_in", { p_inscricao: inscricaoId }));
+  }
+
+  async confirmarPagamentoInscricao(inscricaoId: Id) {
+    await ok(this.db.rpc("confirmar_inscricao", { p_inscricao: inscricaoId }));
   }
 
   async marcarAutorizacao(inscricaoId: Id, autorizacao: Autorizacao, autorizadoPor: string | null) {

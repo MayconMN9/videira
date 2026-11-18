@@ -311,6 +311,10 @@ export interface Repositorio {
   inscricoes(eventoId: Id, busca?: string): Promise<Inscricao[]>;
   checkIn(eventoId: Id, codigo: string): Promise<ResultadoCheckIn>;
   desfazerCheckIn(inscricaoId: Id): Promise<void>;
+  /** O Pix da inscrição apareceu no extrato: a equipe confirma e o ingresso passa a valer. */
+  confirmarPagamentoInscricao(inscricaoId: Id): Promise<void>;
+  /** Só na demonstração: faz de conta que o banco confirmou o Pix da inscrição. */
+  simularInscricaoPaga?(inscricaoId: Id): Promise<void>;
   marcarAutorizacao(inscricaoId: Id, autorizacao: Autorizacao, autorizadoPor: string | null): Promise<void>;
 
   pessoas(filtro: FiltroPessoas): Promise<Pagina<LinhaPessoa>>;

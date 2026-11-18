@@ -144,6 +144,17 @@ select teste.confere((public.fazer_check_in(:'acampamento', 'vg-7q4k-2m') ->> 'o
 select teste.confere(public.fazer_check_in(:'acampamento', 'VG-7Q4K-2M') ->> 'mensagem' = 'Este ingresso já entrou.', 'segundo check-in recusado');
 select teste.confere(public.fazer_check_in(:'acampamento', 'VG-0000-00') ->> 'mensagem' = 'Ingresso não encontrado neste evento.', 'código inválido');
 
+-- Pagamento de inscrição: a equipe confirma; o membro não.
+select id as pendente from public.inscricoes where situacao = 'aguardando_pagamento' order by codigo limit 1 \gset
+select public.confirmar_inscricao(:'pendente');
+select teste.confere(situacao = 'confirmada' and pago_em is not null, 'equipe confirma o pagamento da inscrição') from public.inscricoes where id = :'pendente';
+select teste.espera_erro(format('select public.confirmar_inscricao(%L)', :'pendente'), 'não está aguardando pagamento');
+reset role;
+select id as outra from public.inscricoes where situacao = 'aguardando_pagamento' order by codigo limit 1 \gset
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub": "a0000000-0000-4000-8000-000000000001", "phone": "5562999997735", "role": "authenticated"}', false);
+select teste.espera_erro(format('select public.confirmar_inscricao(%L)', :'outra'), 'Só a tesouraria');
+
 -- ===================================================== Pessoa nova, sem cadastro
 reset role;
 set role authenticated;
