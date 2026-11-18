@@ -1,0 +1,19 @@
+<!-- @dsCard group="Formulários" height=268 subtitle="Normal com ajuda e com erro" -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>CampoTexto</title></head>
+<body>
+<div class="vg-col">
+  <div class="vg-field">
+    <label class="vg-field-label" for="nome">Nome completo</label>
+    <input class="vg-input" id="nome" type="text" autocomplete="name" placeholder="Ex.: Maria da Silva">
+    <span class="vg-field-help">Como aparece no seu documento.</span>
+  </div>
+  <div class="vg-field">
+    <label class="vg-field-label" for="whats">WhatsApp</label>
+    <input class="vg-input" id="whats" type="tel" autocomplete="tel" value="(62) 9 9999" aria-invalid="true" aria-describedby="whats-erro">
+    <span class="vg-field-error" id="whats-erro"><svg class="vg-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" style="fill:currentColor"/><path d="M10 5.8v5" style="stroke:var(--bg-grouped);stroke-width:2;stroke-linecap:round"/><circle cx="10" cy="13.9" r="1.1" style="fill:var(--bg-grouped)"/></svg>Faltam números. Use DDD e os 9 dígitos.</span>
+  </div>
+</div>
+</body>
+</html>

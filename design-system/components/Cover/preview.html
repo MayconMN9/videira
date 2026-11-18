@@ -1,0 +1,48 @@
+<!-- @dsCard height=300 -->
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><title>Capa</title>
+<style>
+  .capa { position: relative; width: 960px; height: 300px; overflow: hidden; background: var(--bg-grouped); }
+  .capa svg { position: absolute; inset: 0; }
+  .b { rx: var(--radius-xl); }
+  .verde { fill: var(--brand-verde); }
+  .tinta { fill: var(--verde-800); }
+  .acento { fill: var(--brand-magenta); }
+  .alivio { fill: var(--verde-200); }
+  .uva { fill: var(--brand-magenta); }
+  .nome { position: absolute; left: var(--space-12); bottom: calc(var(--space-8) + 18px + var(--space-3)); max-width: 440px; margin: 0; font-family: var(--font-serif); font-size: 100px; line-height: .95; font-weight: 600; letter-spacing: -0.01em; color: var(--label-primary); }
+  .linha { position: absolute; left: var(--space-12); bottom: var(--space-8); max-width: 440px; margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 18px; color: var(--label-secondary); }
+</style>
+</head>
+<body>
+<div class="capa">
+  <svg viewBox="0 0 960 300" width="960" height="300" aria-hidden="true">
+    <!-- blocos: brand-verde 264×196, brand-magenta 168×164, verde-800 168×112, verde-200 264×80 (visíveis); a cor da marca leva o maior bloco
+         arranjo: grade modular 2×2 à direita de x=480, vãos de space-6 (24); os de cima sangram no topo, os da direita na borda direita, os de baixo na base
+         padrão: discos — a uva da videira e as pílulas da interface (linha "motivo literal"); folhas evitadas para não imitar o símbolo das três folhas do logo
+         escalas: cantos radius-xl (28); 13 discos de raio space-2 (8) em passo space-8 (32), fileiras deslocadas space-4 (16) -->
+    <rect class="b verde" x="696" y="-28" width="292" height="224" rx="28"/>
+    <rect class="b tinta" x="504" y="-28" width="168" height="140" rx="28"/>
+    <rect class="b acento" x="504" y="136" width="168" height="192" rx="28"/>
+    <rect class="b alivio" x="696" y="220" width="292" height="108" rx="28"/>
+    <circle class="uva" cx="736" cy="244" r="8"/>
+    <circle class="uva" cx="768" cy="244" r="8"/>
+    <circle class="uva" cx="800" cy="244" r="8"/>
+    <circle class="uva" cx="832" cy="244" r="8"/>
+    <circle class="uva" cx="864" cy="244" r="8"/>
+    <circle class="uva" cx="896" cy="244" r="8"/>
+    <circle class="uva" cx="928" cy="244" r="8"/>
+    <circle class="uva" cx="752" cy="276" r="8"/>
+    <circle class="uva" cx="784" cy="276" r="8"/>
+    <circle class="uva" cx="816" cy="276" r="8"/>
+    <circle class="uva" cx="848" cy="276" r="8"/>
+    <circle class="uva" cx="880" cy="276" r="8"/>
+    <circle class="uva" cx="912" cy="276" r="8"/>
+  </svg>
+  <p class="nome">Videira<br>Goianira</p>
+  <p class="linha">Verde para agir, magenta para destacar, Literata para ler.</p>
+</div>
+</body>
+</html>
