@@ -1,17 +1,18 @@
 /** Contribuir por Pix: escolhe o tipo e o valor, confere quem recebe, copia o código e acompanha a confirmação. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Contribuicao, type NovaContribuicao, mascararReais, reais } from "@videira/dados";
+import { type Contribuicao, type NovaContribuicao, mascararReais, primeiroNome, reais } from "@videira/dados";
 import { raio } from "@videira/tokens";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { usePessoa } from "@/lib/sessao";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { Botao, Carregando, Icone, Interruptor, Segmentado, Texto } from "@/ui";
-import { useCores } from "@/ui/tema";
+import { Folhas } from "@/ui/movimento";
+import { SERIF_FORTE, useCores } from "@/ui/tema";
 
 const NOME: Record<NovaContribuicao["categoria"], string> = { dizimo: "Dízimo", oferta: "Oferta", campanha: "Missões" };
 
@@ -96,15 +97,18 @@ export function Contribuir() {
   if (recebido && gerado) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: c.bgElevated }} contentContainerStyle={{ paddingBottom: 40 }}>
-        <Topo titulo="Contribuir" />
-        <View style={{ padding: 24, alignItems: "center", gap: 12 }}>
-          <Icone ios="checkmark.circle.fill" android="check_circle" tamanho={72} cor={c.statusSuccess} />
-          <Texto estilo="title1" style={{ textAlign: "center" }}>Recebido. Obrigado!</Texto>
-          <Texto cor="labelSecondary" style={{ textAlign: "center" }}>
-            {NOME[tipo]} de {reais(gerado.lancamento.valor)} chegou na conta da igreja. {gerado.lancamento.emFamilia ? ` Corresponde a você e a ${(gerado.lancamento.familiares ?? []).join(", ")}.` : ""}
+        <Topo titulo="" />
+        <View style={{ padding: 24, paddingTop: 72, alignItems: "center", gap: 14, width: "100%", maxWidth: 480, alignSelf: "center" }}>
+          <Folhas alcance={130}>
+            <View style={{ width: 112, height: 112, borderRadius: 56, backgroundColor: c.fillPrimary, alignItems: "center", justifyContent: "center" }}>
+              <Icone ios="checkmark" android="check" tamanho={60} cor={c.labelOnPrimary} />
+            </View>
+          </Folhas>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{ fontFamily: SERIF_FORTE, fontSize: 34, lineHeight: 44, color: c.labelPrimary, textAlign: "center", marginTop: 28 }}>Recebido. Obrigado{eu ? `, ${primeiroNome(eu.nome)}` : ""}!</Text>
+          <Texto cor="labelSecondary" style={{ textAlign: "center", marginBottom: 20 }}>
+            {NOME[tipo]} de {reais(gerado.lancamento.valor)}{gerado.lancamento.emFamilia ? `, por você e ${(gerado.lancamento.familiares ?? []).join(", ")}` : ""}
           </Texto>
           <Botao titulo="Ver o recibo" bloco onPress={() => router.dismissTo({ pathname: "/voce/recibo/[id]", params: { id: gerado.lancamento.id } })} />
-          <Botao titulo="Ver minhas contribuições" variante="tingida" bloco onPress={() => router.dismissTo("/voce/contribuicoes")} />
           <Botao titulo="Fechar" variante="simples" onPress={() => router.back()} />
         </View>
       </ScrollView>

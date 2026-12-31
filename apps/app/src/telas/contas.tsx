@@ -10,13 +10,15 @@ import { useState } from "react";
 import { Platform, View } from "react-native";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { usePessoa } from "@/lib/sessao";
-import { Botao, Carregando, Cartao, Chips, Erro, Grupo, Linha, Nota, Secao, Selo, Tela, Texto, Vazio } from "@/ui";
+import { Botao, Carregando, Cartao, Chips, Erro, Grupo, Linha, Nota, Secao, Tela, Texto, Vazio } from "@/ui";
 import { avisar } from "@/ui/dialogo";
+import { useCores } from "@/ui/tema";
 
 export function ContasAPagar() {
   const repo = useRepo();
   const qc = useQueryClient();
   const pessoa = usePessoa();
+  const cor = useCores();
   const hoje = dataISO(repo.agora());
   const q = useQuery({ queryKey: ["contas-a-pagar"], queryFn: () => repo.contasAPagar() });
   const contas = useQuery({ queryKey: ["contas"], queryFn: () => repo.contas() });
@@ -45,21 +47,17 @@ export function ContasAPagar() {
     <Tela>
       {feito ? <Nota tom="sucesso">{feito}</Nota> : null}
       {q.isLoading ? <Carregando /> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : grupos.length ? grupos.map((g) => (
-        <Secao key={g.nome} titulo={`${g.nome}: ${reais(g.itens.reduce((s, l) => s + l.valor, 0))}`}>
-          <View style={{ gap: 10 }}>
+        <Secao key={g.nome} titulo={g.nome} acao={<Texto cor="labelSecondary" style={{ fontVariant: ["tabular-nums"] }}>{reais(g.itens.reduce((s, l) => s + l.valor, 0))}</Texto>}>
+          <View>
             {g.itens.map((l) => {
               const p = prazoDaConta(l, hoje);
               return (
-                <Cartao key={l.id}>
+                <View key={l.id} style={{ paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: cor.separator }}>
                   <View style={{ flexDirection: "row", gap: 8 }}>
                     <Texto estilo="headline" style={{ flex: 1 }}>{l.descricao}</Texto>
                     <Texto estilo="headline" style={{ fontVariant: ["tabular-nums"] }}>{reais(l.valor)}</Texto>
                   </View>
-                  {nomeDaParcela(l) ? <Texto estilo="footnote" cor="labelSecondary">{nomeDaParcela(l)}</Texto> : null}
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                    <Selo texto={p.texto} tom={p.prazo === "atrasada" ? "erro" : p.prazo === "depois" ? "neutro" : "atencao"} />
-                    {l.situacao === "para_aprovar" ? <Selo texto="Espera aprovação" tom="info" /> : null}
-                  </View>
+                  <Texto estilo="subheadline" cor={p.prazo === "atrasada" ? "statusDanger" : "labelSecondary"}>{p.texto}{nomeDaParcela(l) ? `, ${nomeDaParcela(l)?.toLowerCase()}` : ""}{l.situacao === "para_aprovar" ? ", espera aprovação" : ""}</Texto>
                   {paga && l.situacao === "aprovado" ? (
                     aberta === l.id ? (
                       <View style={{ gap: 10, marginTop: 12 }}>
@@ -77,7 +75,7 @@ export function ContasAPagar() {
                       <Botao titulo="Marcar como paga" variante="tingida" style={{ alignSelf: "flex-start", marginTop: 10 }} onPress={() => { setAberta(l.id); setData(hoje); setConta(l.contaId ?? ""); setErro(null); }} />
                     )
                   ) : null}
-                </Cartao>
+                </View>
               );
             })}
           </View>

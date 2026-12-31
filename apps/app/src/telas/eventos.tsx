@@ -18,6 +18,7 @@ import {
   BlocoData, Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, Interruptor, Linha, Nota, Segmentado, Selo, Tela, Texto, Vazio,
 } from "@/ui";
 import { Imagem } from "@/ui/imagem";
+import { Folhas } from "@/ui/movimento";
 import { SERIF_FORTE, useCores } from "@/ui/tema";
 import { QrDoPix } from "./contribuir";
 import { VoltarSobreImagem } from "./inicio";
@@ -48,7 +49,7 @@ export function EventoDetalhe() {
     mutationFn: () => repo.inscrever(id, respostas),
     onSuccess: (ing) => {
       void qc.invalidateQueries();
-      router.replace({ pathname: "/ingresso/[id]", params: { id: ing.inscricao.id } });
+      router.replace({ pathname: "/ingresso/[id]", params: { id: ing.inscricao.id, nova: "1" } });
     },
     onError: (e) => setErro(mensagem(e)),
   });
@@ -202,7 +203,7 @@ export function MeusIngressos() {
 }
 
 export function Ingresso() {
-  const { id = "" } = useLocalSearchParams<{ id: string }>();
+  const { id = "", nova } = useLocalSearchParams<{ id: string; nova?: string }>();
   const repo = useRepo();
   const qc = useQueryClient();
   const pessoa = usePessoa();
@@ -223,6 +224,12 @@ export function Ingresso() {
   const { inscricao: i, evento: e } = ing;
   return (
     <Tela>
+      {nova && i.situacao === "confirmada" ? (
+        <View style={{ alignItems: "center", gap: 10, paddingTop: 36, paddingBottom: 20 }}>
+          <Folhas alcance={96}><Icone ios="checkmark.circle.fill" android="check_circle" tamanho={64} cor={c.tint} /></Folhas>
+          <Text accessibilityRole="header" style={{ fontFamily: SERIF_FORTE, fontSize: 28, lineHeight: 36, color: c.labelPrimary, textAlign: "center" }}>Sua vaga está garantida</Text>
+        </View>
+      ) : null}
       <Cartao style={{ padding: 0, gap: 0, overflow: "hidden" }}>
         <Imagem valor={imagemDoEvento(e)} style={{ width: "100%", aspectRatio: 2.3 }} />
         <View style={{ padding: 20, gap: 4 }}>
@@ -397,7 +404,7 @@ export function CheckIn() {
                   subtitulo={<SituacaoIngresso i={i} />}
                   ultima={n === lista.length - 1}
                   seta={false}
-                  direita={
+                  acao={
                     i.checkInEm ? (
                       <Botao titulo="Desfazer" variante="simples" onPress={() => desfazer.mutate(i.id)} />
                     ) : i.situacao === "confirmada" ? (

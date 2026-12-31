@@ -9,12 +9,10 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { usePessoa } from "@/lib/sessao";
-import {
-  Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, Interruptor, Kicker, Linha, Nota, Secao, Segmentado, Selo, Tela, Texto, Vazio,
-} from "@/ui";
+import { Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, Interruptor, Kicker, Linha, Nota, Secao, Segmentado, Selo, Tela, Texto, Vazio } from "@/ui";
 import { Imagem } from "@/ui/imagem";
 import { avisar, confirmar } from "@/ui/dialogo";
 import { SERIF_FORTE, useCores } from "@/ui/tema";
@@ -28,6 +26,7 @@ const maiuscula = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
 // ------------------------------------------------------------------ tesouraria
 
 export function Tesouraria() {
+  const c = useCores();
   const repo = useRepo();
   const mesAtual = mesISO(repo.agora());
   const [mes, setMes] = useState(mesAtual);
@@ -37,27 +36,24 @@ export function Tesouraria() {
   return (
     <Tela>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Botao titulo="‹" variante="tingida" accessibilityLabel="Mês anterior" onPress={() => setMes(somarMeses(mes, -1))} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Mês anterior" disabled={false} onPress={() => setMes(somarMeses(mes, -1))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: false ? 0.25 : 1 }}>
+          <Icone ios="chevron.left" android="chevron_left" tamanho={26} cor={c.labelPrimary} />
+        </Pressable>
         <Texto estilo="headline" style={{ flex: 1, textAlign: "center" }} accessibilityRole="header">{maiuscula(mesPorExtenso(mes))}</Texto>
-        <Botao titulo="›" variante="tingida" accessibilityLabel="Próximo mês" disabled={mes >= mesAtual} onPress={() => setMes(somarMeses(mes, 1))} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Próximo mês" disabled={mes >= mesAtual} onPress={() => setMes(somarMeses(mes, 1))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: mes >= mesAtual ? 0.25 : 1 }}>
+          <Icone ios="chevron.right" android="chevron_right" tamanho={26} cor={c.labelPrimary} />
+        </Pressable>
       </View>
       {q.isLoading ? <Carregando /> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : d ? (
         <>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <Cartao style={{ flex: 1 }}>
-              <Texto estilo="footnote" cor="labelSecondary">Entradas</Texto>
-              <Texto estilo="title3" style={{ fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1}>{reais(d.entradas)}</Texto>
-            </Cartao>
-            <Cartao style={{ flex: 1 }}>
-              <Texto estilo="footnote" cor="labelSecondary">Saídas</Texto>
-              <Texto estilo="title3" style={{ fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1}>{reais(d.saidas)}</Texto>
-            </Cartao>
+          <View style={{ alignItems: "center", gap: 6, paddingVertical: 24 }}>
+            <Texto cor="labelSecondary">{d.resultado >= 0 ? "Entrou mais do que saiu" : "Saiu mais do que entrou"}</Texto>
+            <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 40, lineHeight: 50, fontWeight: "700", color: d.resultado >= 0 ? c.labelPrimary : c.statusDanger, fontVariant: ["tabular-nums"] }}>{reais(d.resultado)}</Text>
           </View>
-          <Cartao>
-            <Texto estilo="footnote" cor="labelSecondary">Resultado do mês</Texto>
-            <Texto estilo="title1" style={{ fontVariant: ["tabular-nums"] }}>{reais(d.resultado)}</Texto>
-            <Selo texto={d.resultado >= 0 ? "Entrou mais do que saiu" : "Saiu mais do que entrou"} tom={d.resultado >= 0 ? "sucesso" : "atencao"} />
-          </Cartao>
+          <View>
+            <Linha titulo="Entradas" direita={<Texto estilo="headline" style={{ fontVariant: ["tabular-nums"] }}>{reais(d.entradas)}</Texto>} />
+            <Linha titulo="Saídas" direita={<Texto estilo="headline" style={{ fontVariant: ["tabular-nums"] }}>{reais(d.saidas)}</Texto>} ultima />
+          </View>
 
           {d.paraAprovar.quantidade ? (
             <Grupo>
@@ -366,6 +362,7 @@ export function Chamada() {
   const [presentes, setPresentes] = useState<Set<string>>(new Set());
   const [novos, setNovos] = useState<{ nome: string; telefone?: string }[]>([]);
   const [nome, setNome] = useState("");
+  const [anotando, setAnotando] = useState(false);
   const [telefone, setTelefone] = useState("");
   const [salvo, setSalvo] = useState(false);
   const encontroId = ch.data?.encontro.id;
@@ -421,14 +418,12 @@ export function Chamada() {
       ) : null}
       {ch.isLoading ? <Carregando /> : ch.error ? <Erro erro={ch.error} tentarDeNovo={() => ch.refetch()} /> : ch.data ? (
         <>
-          <Cartao>
-            <Kicker icone={<Icone ios="person.3.fill" android="groups" tamanho={16} cor={c.tint} />}>{celulas.data.find((x) => x.id === escolhida)?.nome}</Kicker>
-            <Texto estilo="headline">{dataPorExtenso(ch.data.encontro.data)}, {hora(ch.data.encontro.inicio)}</Texto>
-            {ch.data.encontro.estudoTitulo ? <Texto estilo="subheadline" cor="labelSecondary">Estudo: {ch.data.encontro.estudoTitulo}</Texto> : null}
-            <Texto estilo="subheadline" style={{ marginTop: 6 }}>{total} {total === 1 ? "presente" : "presentes"} de {membros.length + visitantes.length + novos.length}</Texto>
-            {ch.data.encontro.chamadaFeita ? <Selo texto="Chamada já enviada, dá para corrigir" tom="sucesso" /> : null}
-          </Cartao>
-          <Secao titulo="Quem veio? Toque para marcar">
+          <View style={{ gap: 2 }}>
+            <Texto estilo="title2">{celulas.data.find((x) => x.id === escolhida)?.nome}</Texto>
+            <Texto cor="labelSecondary">{dataPorExtenso(ch.data.encontro.data)}, {hora(ch.data.encontro.inicio)}</Texto>
+            {ch.data.encontro.chamadaFeita ? <Texto cor="tint">Chamada enviada. Ainda dá para corrigir.</Texto> : null}
+          </View>
+          <Secao titulo="Quem veio?" acao={<Texto cor="labelSecondary">{total} de {membros.length + visitantes.length + novos.length}</Texto>}>
             <Grupo>{membros.map((i, n) => linha(i, n === membros.length - 1))}</Grupo>
           </Secao>
           {visitantes.length || novos.length ? (
@@ -441,7 +436,7 @@ export function Chamada() {
                     titulo={v.nome}
                     subtitulo={v.telefone ? `WhatsApp ${v.telefone}` : "Sem telefone"}
                     inicio={<Icone ios="checkmark.circle.fill" android="check_circle" tamanho={26} cor={c.tint} />}
-                    direita={<Botao titulo="Tirar" variante="simples" onPress={() => setNovos(novos.filter((_, k) => k !== n))} />}
+                    acao={<Botao titulo="Tirar" variante="simples" onPress={() => setNovos(novos.filter((_, k) => k !== n))} />}
                     seta={false}
                     ultima={n === novos.length - 1}
                   />
@@ -449,8 +444,8 @@ export function Chamada() {
               </Grupo>
             </Secao>
           ) : null}
-          <Cartao style={{ gap: 10 }}>
-            <Texto estilo="headline">Veio alguém novo?</Texto>
+          {anotando ? <View style={{ gap: 14, marginTop: 12 }}>
+            <Texto estilo="title3">Visitante</Texto>
             <Campo rotulo="Nome do visitante" value={nome} onChangeText={setNome} textContentType="name" />
             <Campo rotulo="WhatsApp (se a pessoa quiser)" value={telefone} onChangeText={(t) => setTelefone(mascararTelefone(t))} keyboardType="phone-pad" placeholder="(62) 9 0000-0000" />
             <Botao
@@ -463,13 +458,16 @@ export function Chamada() {
                 setNome("");
                 setTelefone("");
                 setSalvo(false);
+                setAnotando(false);
               }}
             />
             <Texto estilo="footnote" cor="labelSecondary">Peça licença antes de anotar o telefone. A secretaria chama para dar as boas-vindas.</Texto>
-          </Cartao>
+          </View> : (
+            <Botao titulo="Veio alguém novo" variante="tingida" bloco icone={<Icone ios="person.badge.plus" android="person_add" tamanho={20} cor={c.tint} />} onPress={() => setAnotando(true)} />
+          )}
           {salvo ? <Nota tom="sucesso">Chamada salva. Os visitantes já aparecem para a secretaria dar as boas-vindas.</Nota> : null}
           {salvar.error ? <Texto cor="statusDanger">{mensagem(salvar.error)}</Texto> : null}
-          <Botao titulo="Salvar chamada" bloco carregando={salvar.isPending} onPress={() => salvar.mutate()} />
+          <Botao titulo={`Salvar com ${total} ${total === 1 ? "presente" : "presentes"}`} bloco carregando={salvar.isPending} onPress={() => salvar.mutate()} />
         </>
       ) : null}
     </Tela>

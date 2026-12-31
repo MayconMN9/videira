@@ -3,26 +3,36 @@ import { useQuery } from "@tanstack/react-query";
 import { CODIGO_DEMO, type Canal, dataISO, hora, imagemDoEvento, iniciais, intervalo, mascararTelefone, somarDias, VERSAO_TERMO } from "@videira/dados";
 import { raio } from "@videira/tokens";
 import { Link, router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { Avatar, BlocoData, Botao, Campo, Grupo, Interruptor, Linha, Nota, Secao, Segmentado, Tela, Texto } from "@/ui";
 import { CartaoEvento } from "./agenda";
 import { avisar } from "@/ui/dialogo";
 import { Imagem } from "@/ui/imagem";
+import { useMenosMovimento } from "@/ui/movimento";
 import { SERIF_FORTE, useCores } from "@/ui/tema";
 
 export function BoasVindas() {
   const repo = useRepo();
   const [erro, setErro] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
+  // A videira chega devagar, uma vez só, na abertura.
+  const zoom = useRef(new Animated.Value(1.14)).current;
+  const menos = useMenosMovimento();
+  useEffect(() => {
+    if (menos) zoom.setValue(1);
+    else Animated.timing(zoom, { toValue: 1, duration: 2200, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+  }, [zoom, menos]);
   const { bottom, top } = useSafeAreaInsets();
   const exemplos = repo.pessoasDeExemplo?.() ?? [];
   const c = useCores();
   return (
-    <View style={{ flex: 1, backgroundColor: "#062A19" }}>
-      <Imagem valor="arte:videira" style={{ position: "absolute", top: 0, left: 0, right: 0, height: "76%" }} />
+    <View style={{ flex: 1, backgroundColor: "#062A19", overflow: "hidden" }}>
+      <Animated.View style={{ position: "absolute", top: 0, left: 0, right: 0, height: "76%", transform: [{ scale: zoom }] }}>
+        <Imagem valor="arte:videira" style={{ width: "100%", height: "100%" }} />
+      </Animated.View>
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(6,42,25,0.38)" }} />
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingTop: top + 220 }} showsVerticalScrollIndicator={false}>
         <View style={{ width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 28, paddingBottom: 28, gap: 6 }}>

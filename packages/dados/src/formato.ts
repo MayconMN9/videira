@@ -286,6 +286,29 @@ export function quandoProximo(valor: MomentoISO, agora: MomentoISO, fuso = FUSO_
   return `${dataCurta(valor, fuso)}, ${hora(valor, fuso)}`;
 }
 
+/** Bom dia até o meio-dia, boa tarde até as 18h, boa noite depois (e de madrugada). */
+export function saudacao(agora: MomentoISO, fuso = FUSO_PADRAO): string {
+  const h = partes(agora, fuso).hora;
+  return h >= 5 && h < 12 ? "Bom dia" : h >= 12 && h < 18 ? "Boa tarde" : "Boa noite";
+}
+
+/** Hoje, Amanhã, “Sex, 20” ou “13/02”. */
+export function diaRelativo(valor: MomentoISO, agora: MomentoISO, fuso = FUSO_PADRAO): string {
+  const n = diasEntre(dataISO(agora, fuso), dataISO(valor, fuso));
+  if (n === 0) return "Hoje";
+  if (n === 1) return "Amanhã";
+  return n > 1 && n < 7 ? `${diaCurto(valor, fuso)}, ${partes(valor, fuso).dia}` : dataCurta(valor, fuso);
+}
+
+/** Só quando interessa: começa em menos de 2 horas ou está acontecendo. Sem hora de fim, vale 2 horas. */
+export function momentoAoVivo(inicio: MomentoISO, fim: MomentoISO | null, agora: MomentoISO): { agora: boolean; texto: string } | null {
+  const falta = Math.round((new Date(inicio).getTime() - new Date(agora).getTime()) / 60_000);
+  const acaba = fim ? new Date(fim).getTime() : new Date(inicio).getTime() + 7_200_000;
+  if (falta > 120) return null;
+  if (falta > 0) return { agora: false, texto: falta < 60 ? `Começa em ${falta} min` : `Começa em ${Math.floor(falta / 60)}h${falta % 60 ? String(falta % 60).padStart(2, "0") : ""}` };
+  return new Date(agora).getTime() < acaba ? { agora: true, texto: "Acontecendo agora" } : null;
+}
+
 export function idade(nascimento: DataISO, hoje: DataISO): number {
   const n = partesDeData(nascimento);
   const h = partesDeData(hoje);

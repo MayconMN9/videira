@@ -8,12 +8,13 @@ import * as Sharing from "expo-sharing";
 import { raio } from "@videira/tokens";
 import { type Href, router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { reiniciarDemonstracao } from "@/lib/repositorio";
 import { useSessao } from "@/lib/sessao";
 import { Avatar, Botao, Carregando, Cartao, Erro, Grupo, Icone, IconeLinha, Interruptor, Linha, Nota, Secao, Segmentado, Selo, Tela, Texto, Vazio } from "@/ui";
 import { avisar, confirmar } from "@/ui/dialogo";
+import { Toque } from "@/ui/movimento";
 import { SERIF_FORTE, useCores } from "@/ui/tema";
 import { usePendencias } from "./inicio";
 
@@ -39,18 +40,18 @@ export function Voce() {
         </View>
       </View>
       {temGestao(pessoa) ? (
-        <Pressable
+        <Toque
           onPress={() => router.push("/voce/gestao")}
           accessibilityRole="button"
           accessibilityLabel={`Gestão${pendencias.total ? `, ${pendencias.total} tarefas` : ""}`}
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: raio.xl, backgroundColor: c.tintSoft, opacity: pressed ? 0.7 : 1 })}
+          style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: raio.xl, backgroundColor: c.tintSoft}}
         >
           <View style={{ flex: 1 }}>
             <Texto estilo="title3" style={{ color: c.tint }}>Gestão</Texto>
             <Texto estilo="subheadline">{pendencias.total ? `${pendencias.total} ${pendencias.total === 1 ? "tarefa espera" : "tarefas esperam"} por você` : "Ferramentas da liderança"}</Texto>
           </View>
           <Icone ios="arrow.right" android="arrow_forward" tamanho={24} cor={c.tint} />
-        </Pressable>
+        </Toque>
       ) : null}
       <View>
         <Linha titulo="Minhas contribuições" inicio={<IconeLinha ios="heart" android="favorite" />} onPress={() => router.push("/voce/contribuicoes")} />
@@ -123,12 +124,12 @@ export function Gestao() {
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: tesouraria ? 16 : 0, rowGap: 28 }}>
         {ferramentas.map((f) => (
-          <Pressable key={f.nome} onPress={() => router.push(f.para)} accessibilityRole="button" style={({ pressed }) => ({ width: "33.33%", alignItems: "center", gap: 10, opacity: pressed ? 0.6 : 1 })}>
+          <Toque afunda={0.92} key={f.nome} onPress={() => router.push(f.para)} accessibilityRole="button" style={{ width: "33.33%", alignItems: "center", gap: 10 }}>
             <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: c.tintSoft, alignItems: "center", justifyContent: "center" }}>
               <Icone ios={f.ios} android={f.android} tamanho={30} cor={c.tint} />
             </View>
             <Texto estilo="footnote" style={{ fontWeight: "600", textAlign: "center" }}>{f.nome}</Texto>
-          </Pressable>
+          </Toque>
         ))}
       </View>
     </Tela>

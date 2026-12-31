@@ -1,17 +1,20 @@
 /** Início: o que a igreja quer contar (com imagem), um toque para o que se usa toda semana e o versículo do dia. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  type Aviso, contasParaLembrar, dataISO, diasEntre, hora, imagemDoAviso, podeAprovar, primeiroNome, quando, quandoProximo, veTesouraria,
+  type Aviso, contasParaLembrar, dataISO, diaRelativo, diasEntre, hora, imagemDoAviso, momentoAoVivo, podeAprovar, primeiroNome, quando, saudacao, veTesouraria,
 } from "@videira/dados";
 import { raio } from "@videira/tokens";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRecarregar, useRepo } from "@/lib/consultas";
+import { compartilharCartao } from "@/lib/cartao";
+import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { usePessoa } from "@/lib/sessao";
 import { Botao, Carregando, Erro, Icone, Linha, Tela, Texto, Topo, Vazio, useSuperficie } from "@/ui";
-import { Imagem } from "@/ui/imagem";
+import { vibrar } from "@/lib/vibrar";
+import { ARTE_VIDEIRA, Imagem } from "@/ui/imagem";
+import { Espera, Folhas, Pulo, Toque } from "@/ui/movimento";
 import { SERIF_FORTE, useCores } from "@/ui/tema";
 
 /** Quantas coisas esperam por quem lidera: despesas para aprovar e contas vencendo. */
@@ -60,33 +63,46 @@ function Destaques({ avisos }: { avisos: Aviso[] }) {
   const c = useCores();
   const { width } = useWindowDimensions();
   const [pagina, setPagina] = useState(0);
+  const rolo = useRef<ComponentRef<typeof ScrollView>>(null);
   const largura = Math.min(width, 640) - 40;
   const passo = largura + 12;
   return (
     <View style={{ gap: 14 }}>
       <ScrollView
+        ref={rolo}
         horizontal
         showsHorizontalScrollIndicator={false}
         decelerationRate="fast"
         snapToInterval={passo}
         onScroll={(e) => setPagina(Math.max(0, Math.min(avisos.length - 1, Math.round(e.nativeEvent.contentOffset.x / passo))))}
         scrollEventThrottle={32}
-        style={{ marginHorizontal: -20 }}
-        contentContainerStyle={{ gap: 12, paddingHorizontal: 20 }}
+        style={{ marginHorizontal: width >= 900 ? 0 : -20 }}
+        contentContainerStyle={{ gap: 12, paddingHorizontal: width >= 900 ? 0 : 20 }}
       >
         {avisos.map((a) => (
-          <Pressable key={a.id} onPress={() => abrirAviso(a)} accessibilityRole="button" accessibilityLabel={`${a.titulo}. ${a.texto}`} style={({ pressed }) => ({ width: largura, gap: 12, opacity: pressed ? 0.85 : 1 })}>
+          <Toque key={a.id} onPress={() => abrirAviso(a)} accessibilityRole="button" accessibilityLabel={`${a.titulo}. ${a.texto}`} style={{ width: largura, gap: 12 }}>
             <View>
               <Imagem valor={imagemDoAviso(a)} style={{ width: "100%", aspectRatio: 1.42, borderRadius: raio.xl }} />
               <Etiqueta aviso={a} />
             </View>
             <Text numberOfLines={2} maxFontSizeMultiplier={1.6} style={{ fontFamily: SERIF_FORTE, fontSize: 23, lineHeight: 30, color: c.labelPrimary }}>{a.titulo}</Text>
-          </Pressable>
+          </Toque>
         ))}
       </ScrollView>
       {avisos.length > 1 ? (
-        <View style={{ flexDirection: "row", gap: 6 }} accessible={false}>
-          {avisos.map((a, i) => <View key={a.id} style={{ width: i === pagina ? 20 : 7, height: 7, borderRadius: 4, backgroundColor: i === pagina ? c.tint : c.separator }} />)}
+        <View style={{ flexDirection: "row", alignItems: "center", minHeight: width >= 900 ? 44 : undefined }}>
+          <View style={{ flex: 1, flexDirection: "row", gap: 6 }} accessible={false}>
+            {avisos.map((a, i) => <View key={a.id} style={{ width: i === pagina ? 20 : 7, height: 7, borderRadius: 4, backgroundColor: i === pagina ? c.tint : c.separator }} />)}
+          </View>
+          {/* No computador não dá para arrastar com o dedo: setas. */}
+          {width >= 900 ? ([[-1, "chevron_left", "Aviso anterior"], [1, "chevron_right", "Próximo aviso"]] as const).map(([n, icone, nome]) => {
+            const desligado = pagina + n < 0 || pagina + n >= avisos.length;
+            return (
+              <Pressable key={n} disabled={desligado} accessibilityRole="button" accessibilityLabel={nome} onPress={() => rolo.current?.scrollTo({ x: (pagina + n) * passo, animated: true })} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: desligado ? 0.25 : 1 }}>
+                <Icone ios={n < 0 ? "chevron.left" : "chevron.right"} android={icone} tamanho={26} cor={c.labelPrimary} />
+              </Pressable>
+            );
+          }) : null}
         </View>
       ) : null}
     </View>
@@ -97,12 +113,66 @@ function Atalho({ titulo, ios, android, forte = false, onPress }: { titulo: stri
   const c = useCores();
   const fundo = useSuperficie();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 8, opacity: pressed ? 0.6 : 1 })}>
+    <Toque afunda={0.92} onPress={onPress} accessibilityRole="button" style={{ flex: 1, alignItems: "center", gap: 8 }}>
       <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: forte ? c.fillPrimary : fundo }}>
         <Icone ios={ios} android={android} tamanho={28} cor={forte ? c.labelOnPrimary : c.tint} />
       </View>
       <Texto estilo="footnote" style={{ fontWeight: "600", textAlign: "center" }}>{titulo}</Texto>
-    </Pressable>
+    </Toque>
+  );
+}
+
+/** Uma hora da agenda. Hoje e na hora, a linha conta o que está acontecendo. */
+export function LinhaDeHorario({ inicio, fim, titulo, detalhe, ultima, onPress, acao }: { inicio: string; fim?: string | null; titulo: string; detalhe?: string | null; ultima?: boolean; onPress?: () => void; acao?: ReactNode }) {
+  const c = useCores();
+  const agora = useRepo().agora();
+  const m = momentoAoVivo(inicio, fim ?? null, agora);
+  return (
+    <Linha
+      titulo={titulo}
+      subtitulo={m ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {m.agora ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accentMagenta }} /> : null}
+          <Texto estilo="footnote" cor="tint" style={{ fontWeight: "600" }}>{m.texto}</Texto>
+        </View>
+      ) : detalhe ?? undefined}
+      inicio={
+        <View style={{ width: 66 }}>
+          <Texto estilo="headline">{hora(inicio)}</Texto>
+          <Texto estilo="footnote" cor="labelSecondary">{diaRelativo(inicio, agora)}</Texto>
+        </View>
+      }
+      ultima={ultima}
+      onPress={onPress}
+      acao={acao}
+    />
+  );
+}
+
+function Vai() {
+  const c = useCores();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+      <Icone ios="checkmark.circle.fill" android="check_circle" tamanho={22} cor={c.tint} />
+      <Texto estilo="headline" cor="tint">Você vai</Texto>
+    </View>
+  );
+}
+
+/** O Início em branco, já no lugar certo, para nada pular quando chega. */
+function EsperaDoInicio() {
+  const { width } = useWindowDimensions();
+  const largura = Math.min(width, 640) - 40;
+  return (
+    <View accessible accessibilityLabel="Carregando" style={{ gap: 14 }}>
+      <Espera altura={largura / 1.42} canto={raio.xl} />
+      <Espera altura={26} largura="72%" />
+      <View style={{ flexDirection: "row", justifyContent: "space-around", marginTop: 20 }}>
+        {[0, 1, 2].map((i) => <Espera key={i} altura={64} largura={64} canto={32} />)}
+      </View>
+      <Espera altura={52} style={{ marginTop: 20 }} />
+      <Espera altura={52} />
+    </View>
   );
 }
 
@@ -127,18 +197,18 @@ export function Inicio() {
 
   return (
     <Tela refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void recarregar()} tintColor={c.tint} />}>
-      <Topo titulo={pessoa ? `Olá, ${primeiroNome(pessoa.nome)}` : "Início"} acao={<Sino novos={d?.avisosNaoLidos ?? 0} />} />
+      <Topo titulo={pessoa ? `${saudacao(agora)}, ${primeiroNome(pessoa.nome)}` : "Início"} acao={<Sino novos={d?.avisosNaoLidos ?? 0} />} />
       {pendencias.total ? (
-        <Pressable
+        <Toque
           onPress={() => router.push("/voce/gestao")}
           accessibilityRole="button"
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 18, borderRadius: 999, backgroundColor: c.tintSoft, opacity: pressed ? 0.7 : 1 })}
+          style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 26, backgroundColor: c.tintSoft}}
         >
           <Texto estilo="headline" style={{ flex: 1, color: c.tint }}>{pendencias.total === 1 ? "1 tarefa espera por você" : `${pendencias.total} tarefas esperam por você`}</Texto>
           <Icone ios="arrow.right" android="arrow_forward" tamanho={20} cor={c.tint} />
-        </Pressable>
+        </Toque>
       ) : null}
-      {q.isLoading || avisos.isLoading ? <Carregando /> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : d ? (
+      {q.isLoading || avisos.isLoading ? <EsperaDoInicio /> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : d ? (
         <>
           {destaques.length ? <Destaques avisos={destaques} /> : null}
 
@@ -150,33 +220,36 @@ export function Inicio() {
 
           <View style={{ marginTop: 12 }}>
             {d.proximoCulto ? (
-              <Linha titulo={d.proximoCulto.titulo} subtitulo={[quandoProximo(d.proximoCulto.inicio, agora), d.proximoCulto.observacao].filter(Boolean).join(", ")} ultima={!encontro} onPress={() => router.push("/agenda")} />
+              <LinhaDeHorario inicio={d.proximoCulto.inicio} fim={d.proximoCulto.fim} titulo={d.proximoCulto.titulo} detalhe={d.proximoCulto.observacao ?? d.proximoCulto.local} ultima={!encontro} onPress={() => router.push("/agenda")} />
             ) : null}
             {celula && encontro ? (
-              <Linha
+              <LinhaDeHorario
+                inicio={encontro.inicio}
                 titulo={celula.celula.nome}
-                subtitulo={quandoProximo(encontro.inicio, agora)}
+                detalhe={encontro.local?.split(" · ")[0]}
                 ultima
-                seta={lidero || encontro.euConfirmei}
                 onPress={() => router.push(lidero ? "/voce/chamada" : "/comunidade")}
-                direita={lidero ? undefined : encontro.euConfirmei ? <Texto estilo="subheadline" cor="tint" style={{ fontWeight: "600" }}>Você vai</Texto> : <Botao titulo="Eu vou" variante="tingida" carregando={vou.isPending} onPress={() => vou.mutate()} />}
+                acao={lidero ? undefined : encontro.euConfirmei ? (
+                  vou.isSuccess ? <Folhas alcance={54}><Vai /></Folhas> : <Vai />
+                ) : <Botao titulo="Eu vou" variante="tingida" carregando={vou.isPending} onPress={() => { vibrar(); vou.mutate(); }} />}
               />
             ) : null}
           </View>
 
           {d.versiculo ? (
-            <Pressable
+            <Toque
+              afunda={0.985}
               accessibilityRole="button"
               accessibilityLabel={`Versículo do dia. ${d.versiculo.texto} ${d.versiculo.referencia}`}
-              onPress={() => router.push({ pathname: "/biblia/[ref]", params: { ref: d.versiculo?.capitulo ?? "PSA.23" } })}
-              style={({ pressed }) => ({ marginTop: 8, borderRadius: raio.xl, overflow: "hidden", opacity: pressed ? 0.9 : 1 })}
+              onPress={() => router.push("/versiculo")}
+              style={{ marginTop: 8, borderRadius: raio.xl, overflow: "hidden" }}
             >
               <Imagem valor="arte:videira" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
               <View style={{ paddingHorizontal: 24, paddingTop: 210, paddingBottom: 24, gap: 10, backgroundColor: "rgba(6,42,25,0.28)" }}>
                 <Text maxFontSizeMultiplier={1.5} style={{ fontFamily: SERIF_FORTE, fontSize: 25, lineHeight: 34, color: "#ffffff" }}>{d.versiculo.texto}</Text>
                 <Text style={{ fontSize: 15, color: "#DDF2E4" }}>{d.versiculo.referencia} ({d.versiculo.versao})</Text>
               </View>
-            </Pressable>
+            </Toque>
           ) : null}
         </>
       ) : null}
@@ -197,23 +270,28 @@ export function Avisos() {
   return (
     <Tela contentContainerStyle={{ gap: 4 }}>
       {!lista.length ? <Vazio titulo="Nenhum aviso por enquanto" texto="Os avisos da igreja e da sua célula aparecem aqui." /> : null}
-      {lista.map((a) => (
-        <Pressable key={a.id} onPress={() => abrirAviso(a)} accessibilityRole="button" accessibilityLabel={`${a.lido ? "" : "Novo. "}${a.tipo === "urgente" ? "Urgente. " : ""}${a.titulo}`} style={({ pressed }) => ({ flexDirection: "row", gap: 16, paddingVertical: 12, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>
-          <Imagem valor={imagemDoAviso(a)} style={{ width: 96, height: 96, borderRadius: raio.lg }} />
-          <View style={{ flex: 1, gap: 4 }}>
-            {a.tipo === "urgente" ? <Texto estilo="footnote" cor="statusDanger" style={{ fontWeight: "700" }}>Urgente</Texto> : null}
-            <Texto estilo="headline" numberOfLines={2}>{a.titulo}</Texto>
-            <Texto estilo="footnote" cor="labelSecondary">{a.origem ?? a.autorNome}, {quando(a.publicadoEm, agora)}</Texto>
-          </View>
-          {!a.lido ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.accentMagenta }} /> : null}
-        </Pressable>
+      {[{ nome: "Novos", itens: lista.filter((a) => !a.lido) }, { nome: "Já vistos", itens: lista.filter((a) => a.lido) }].filter((g) => g.itens.length).map((g, n) => (
+        <View key={g.nome} style={{ marginTop: n ? 24 : 0 }}>
+          {n || lista.some((a) => !a.lido) ? <Texto estilo="title3" accessibilityRole="header" style={{ marginBottom: 4 }}>{g.nome}</Texto> : null}
+          {g.itens.map((a) => (
+            <Toque key={a.id} onPress={() => abrirAviso(a)} accessibilityRole="button" accessibilityLabel={`${a.lido ? "" : "Novo. "}${a.tipo === "urgente" ? "Urgente. " : ""}${a.titulo}`} style={{ flexDirection: "row", gap: 16, paddingVertical: 12, alignItems: "center" }}>
+              <Imagem valor={imagemDoAviso(a)} style={{ width: 96, height: 96, borderRadius: raio.lg }} />
+              <View style={{ flex: 1, gap: 4 }}>
+                {a.tipo === "urgente" ? <Texto estilo="footnote" cor="statusDanger" style={{ fontWeight: "700" }}>Urgente</Texto> : null}
+                <Texto estilo="headline" numberOfLines={3} style={{ fontWeight: a.lido ? "400" : "600" }}>{a.titulo}</Texto>
+                <Texto estilo="footnote" cor="labelSecondary">{a.origem ?? a.autorNome}, {quando(a.publicadoEm, agora)}</Texto>
+              </View>
+              {!a.lido ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.accentMagenta }} /> : null}
+            </Toque>
+          ))}
+        </View>
       ))}
     </Tela>
   );
 }
 
 /** Botão redondo de voltar sobre a imagem, nas páginas com foto no topo. */
-export function VoltarSobreImagem({ para }: { para: "/avisos" | "/agenda" | "/explorar" }) {
+export function VoltarSobreImagem({ para }: { para: "/" | "/avisos" | "/agenda" | "/explorar" }) {
   const c = useCores();
   const topo = useSafeAreaInsets().top;
   return (
@@ -256,6 +334,53 @@ export function PaginaDoAviso() {
         </View>
       </Tela>
       <VoltarSobreImagem para="/avisos" />
+    </View>
+  );
+}
+
+/** O versículo do dia em tela cheia, para ler com calma e mandar para alguém. */
+export function VersiculoDoDia() {
+  const repo = useRepo();
+  const c = useCores();
+  const cartao = useRef<ComponentRef<typeof View>>(null);
+  const { bottom, top } = useSafeAreaInsets();
+  const [montando, setMontando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const q = useQuery({ queryKey: ["versiculo"], queryFn: () => repo.versiculoDoDia() });
+  const v = q.data;
+  async function mandar() {
+    if (!v) return;
+    setMontando(true);
+    setErro(null);
+    try {
+      await compartilharCartao(cartao, { texto: v.texto, referencia: `${v.referencia} (${v.versao})`, arte: ARTE_VIDEIRA });
+      vibrar();
+    } catch (e) {
+      setErro(mensagem(e));
+    } finally {
+      setMontando(false);
+    }
+  }
+  return (
+    <View style={{ flex: 1, backgroundColor: "#062A19", overflow: "hidden" }}>
+      <View ref={cartao} collapsable={false} style={{ flex: 1, backgroundColor: "#062A19", justifyContent: "flex-end" }}>
+        <Imagem valor="arte:videira" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(6,42,25,0.5)" }} />
+        {v ? (
+          <Pulo style={{ width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: 28, paddingBottom: 64, paddingTop: top + 80, gap: 16 }}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={{ fontFamily: SERIF_FORTE, fontSize: v.texto.length > 160 ? 26 : 38, lineHeight: v.texto.length > 160 ? 37 : 50, color: "#ffffff" }}>{v.texto}</Text>
+            <Text style={{ fontSize: 17, color: "#DDF2E4" }}>{v.referencia} ({v.versao})</Text>
+          </Pulo>
+        ) : null}
+      </View>
+      <View style={{ marginTop: -32, borderTopLeftRadius: 32, borderTopRightRadius: 32, backgroundColor: c.bgBase, paddingHorizontal: 24, paddingTop: 24, paddingBottom: Platform.OS === "web" ? 92 : bottom + 16 }}>
+        <View style={{ width: "100%", maxWidth: 480, alignSelf: "center", gap: 8 }}>
+          {erro ? <Texto accessibilityRole="alert" cor="statusDanger" style={{ textAlign: "center" }}>{erro}</Texto> : null}
+          <Botao titulo="Enviar como imagem" bloco carregando={montando} disabled={!v} icone={<Icone ios="square.and.arrow.up" android="share" tamanho={20} cor={c.labelOnPrimary} />} onPress={mandar} />
+          <Botao titulo="Ler o capítulo" variante="simples" bloco onPress={() => router.push({ pathname: "/biblia/[ref]", params: { ref: v?.capitulo ?? "PSA.23" } })} />
+        </View>
+      </View>
+      <VoltarSobreImagem para="/" />
     </View>
   );
 }

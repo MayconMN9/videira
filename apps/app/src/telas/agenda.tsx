@@ -1,19 +1,21 @@
 /** Agenda: a semana num olhar e os eventos com imagem. O que se repete toda semana não enche a tela. */
 import { useQuery } from "@tanstack/react-query";
-import { type ItemAgenda, dataISO, diaCurto, diasEntre, hora, imagemDoEvento, intervalo, partes, somarDias } from "@videira/dados";
+import { type ItemAgenda, dataISO, diaCurto, diasEntre, imagemDoEvento, intervalo, partes, somarDias } from "@videira/dados";
 import { raio } from "@videira/tokens";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { useRepo } from "@/lib/consultas";
-import { Carregando, Erro, Icone, Linha, Secao, Tela, Texto, Topo, Vazio } from "@/ui";
+import { Erro, Icone, Secao, Tela, Texto, Topo, Vazio } from "@/ui";
 import { Imagem } from "@/ui/imagem";
+import { Espera, Toque } from "@/ui/movimento";
 import { SERIF_FORTE, useCores } from "@/ui/tema";
+import { LinhaDeHorario } from "./inicio";
 
 export function CartaoEvento({ id, titulo, imagem, detalhe, inscrito = false }: { id: string; titulo: string; imagem: string; detalhe: string; inscrito?: boolean }) {
   const c = useCores();
   return (
-    <Pressable onPress={() => router.push({ pathname: "/evento/[id]", params: { id } })} accessibilityRole="button" accessibilityLabel={`${titulo}, ${detalhe}${inscrito ? ", você está inscrito" : ""}`} style={({ pressed }) => ({ gap: 10, opacity: pressed ? 0.85 : 1 })}>
+    <Toque onPress={() => router.push({ pathname: "/evento/[id]", params: { id } })} accessibilityRole="button" accessibilityLabel={`${titulo}, ${detalhe}${inscrito ? ", você está inscrito" : ""}`} style={{ gap: 10 }}>
       <Imagem valor={imagem} style={{ width: "100%", aspectRatio: 1.9, borderRadius: raio.xl }} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
@@ -22,7 +24,7 @@ export function CartaoEvento({ id, titulo, imagem, detalhe, inscrito = false }: 
         </View>
         {inscrito ? <Icone ios="checkmark.circle.fill" android="check_circle" tamanho={26} cor={c.tint} /> : null}
       </View>
-    </Pressable>
+    </Toque>
   );
 }
 
@@ -62,11 +64,11 @@ export function Agenda() {
           </View>
         }
       />
-      <View style={{ flexDirection: "row" }} accessibilityRole="radiogroup" accessibilityLabel="Dia">
+      <View style={{ flexDirection: "row", marginHorizontal: -14 }} accessibilityRole="radiogroup" accessibilityLabel="Dia">
         {dias.map((d) => {
           const ativo = dia === d;
           return (
-            <Pressable key={d} onPress={() => setDia(ativo ? null : d)} accessibilityRole="radio" accessibilityState={{ checked: ativo }} accessibilityLabel={nomeDia(d)} style={{ flex: 1, alignItems: "center", gap: 6, paddingVertical: 4 }}>
+            <Pressable key={d} onPress={() => setDia(ativo ? null : d)} accessibilityRole="radio" aria-checked={ativo} accessibilityLabel={nomeDia(d)} style={{ flex: 1, alignItems: "center", gap: 6, paddingVertical: 4 }}>
               <Text style={{ fontSize: 13, color: c.labelSecondary }}>{diaCurto(d)}</Text>
               <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: ativo ? c.fillPrimary : d === hoje ? c.tintSoft : "transparent" }}>
                 <Text style={{ fontSize: 18, fontWeight: "600", color: ativo ? c.labelOnPrimary : d === hoje ? c.tint : c.labelPrimary }}>{partes(`${d}T12:00:00-03:00`).dia}</Text>
@@ -76,19 +78,15 @@ export function Agenda() {
           );
         })}
       </View>
-      {q.isLoading ? <Carregando /> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : itens.length ? (
+      {q.isLoading ? <View style={{ gap: 12 }}>{[0, 1, 2].map((i) => <Espera key={i} altura={56} />)}</View> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : itens.length ? (
         <View>
           {itens.map((a, i) => (
-            <Linha
+            <LinhaDeHorario
               key={a.id}
+              inicio={a.inicio}
+              fim={a.fim}
               titulo={a.titulo}
-              subtitulo={[a.local, a.tipo === "evento" ? null : a.observacao].filter(Boolean).join(", ")}
-              inicio={
-                <View style={{ width: 66 }}>
-                  <Texto estilo="headline">{hora(a.inicio)}</Texto>
-                  <Texto estilo="footnote" cor="labelSecondary">{nomeDia(dataISO(a.inicio))}</Texto>
-                </View>
-              }
+              detalhe={[a.local, a.tipo === "evento" ? null : a.observacao].filter(Boolean).join(", ")}
               ultima={i === itens.length - 1}
               onPress={abrir(a)}
             />

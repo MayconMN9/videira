@@ -11,7 +11,7 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
 import { mensagem, useRepo } from "@/lib/consultas";
-import { Botao, Carregando, Erro, Icone, Nota, Secao, Segmentado, Tela, Texto, Topo, useSuperficie } from "@/ui";
+import { Botao, Carregando, Erro, Icone, Secao, Segmentado, Tela, Texto, Topo, useSuperficie } from "@/ui";
 import { Imagem } from "@/ui/imagem";
 import { SERIF, SERIF_FORTE, useCores } from "@/ui/tema";
 
@@ -112,7 +112,7 @@ export function BibliaInicio() {
               onPress={() => (l.capitulos === 1 ? router.push({ pathname: "/biblia/[ref]", params: { ref: `${l.codigo}.1` } }) : router.push({ pathname: "/biblia/livro/[codigo]", params: { codigo: l.codigo } }))}
               style={({ pressed }) => ({ width: "50%", minHeight: 50, justifyContent: "center", opacity: pressed ? 0.5 : 1 })}
             >
-              <Texto numberOfLines={1}>{l.nome}</Texto>
+              <Texto numberOfLines={1} style={l.nome.length > 14 ? { fontSize: 16, letterSpacing: -0.3 } : undefined}>{l.nome}</Texto>
             </Pressable>
           ))}
         </View>
@@ -124,26 +124,28 @@ export function BibliaInicio() {
 export function Livro() {
   const { codigo = "" } = useLocalSearchParams<{ codigo: string }>();
   const c = useCores();
+  const fundo = useSuperficie();
   const l = livro(codigo);
   if (!l) return <Tela><Erro erro={new Error("Livro não encontrado.")} /></Tela>;
   return (
     <>
-      <Stack.Screen options={{ title: l.nome }} />
+      <Stack.Screen options={{ title: l.nome, headerTitle: "" }} />
       <Tela>
-        <Texto estilo="footnote" cor="labelSecondary">Escolha o capítulo</Texto>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <Text accessibilityRole="header" style={{ fontFamily: SERIF_FORTE, fontSize: 32, lineHeight: 40, color: c.labelPrimary }}>{l.nome}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", margin: -4 }}>
           {Array.from({ length: l.capitulos }, (_, i) => i + 1).map((n) => (
             <Pressable
               key={n}
               accessibilityRole="button"
               accessibilityLabel={`${l.nome}, capítulo ${n}`}
               onPress={() => router.push({ pathname: "/biblia/[ref]", params: { ref: `${l.codigo}.${n}` } })}
-              style={({ pressed }) => ({
-                width: 56, height: 56, borderRadius: raio.md, alignItems: "center", justifyContent: "center",
-                backgroundColor: pressed ? c.tintSoft : c.fillControl,
-              })}
+              style={{ width: "20%", padding: 4 }}
             >
-              <Text style={{ fontSize: 17, fontWeight: "600", color: c.labelPrimary, fontVariant: ["tabular-nums"] }}>{n}</Text>
+              {({ pressed }) => (
+                <View style={{ height: 56, borderRadius: raio.lg, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.tintSoft : fundo }}>
+                  <Text style={{ fontSize: 18, fontWeight: "600", color: c.labelPrimary, fontVariant: ["tabular-nums"] }}>{n}</Text>
+                </View>
+              )}
             </Pressable>
           ))}
         </View>
@@ -222,6 +224,7 @@ export function Leitor() {
       <Stack.Screen
         options={{
           title: tituloDoCapitulo(ref),
+          headerTitle: "",
           headerStyle: { backgroundColor: fundo },
           headerRight: () => (
             <Pressable
@@ -256,15 +259,14 @@ export function Leitor() {
         {cap.isLoading ? <Carregando /> : cap.error ? <Erro erro={cap.error} tentarDeNovo={() => cap.refetch()} /> : cap.data ? (
           <>
             <View>
-              <Text style={{ fontFamily: SERIF, fontWeight: "600", fontSize: 28 * leitura.tamanho, lineHeight: 34 * leitura.tamanho, color: corTexto }} accessibilityRole="header">
+              <Text style={{ fontFamily: SERIF_FORTE, fontSize: 32 * leitura.tamanho, lineHeight: 42 * leitura.tamanho, color: corTexto }} accessibilityRole="header">
                 {cap.data.titulo}
               </Text>
               {cap.data.subtitulo ? (
                 <Text style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 16 * leitura.tamanho, lineHeight: 24 * leitura.tamanho, color: corNumero, marginTop: 4 }}>{cap.data.subtitulo}</Text>
               ) : null}
             </View>
-            {cap.data.aviso ? <Nota tom="atencao">{cap.data.aviso}</Nota> : null}
-            {cap.data.versiculos.length ? (
+                        {cap.data.versiculos.length ? (
               <Text style={{ fontFamily: SERIF, fontSize: corpo.fontSize * leitura.tamanho, lineHeight: corpo.lineHeight * leitura.tamanho, color: corTexto }} maxFontSizeMultiplier={1.6}>
                 {cap.data.versiculos.map((x) => {
                   const marca = marcas.get(x.numero);
@@ -273,7 +275,8 @@ export function Leitor() {
                     <Text
                       key={x.numero}
                       onPress={() => setSelecionado(ativo ? null : x.numero)}
-                      accessibilityRole="button"
+                      // Na web, "button" vira bloco e quebra a linha; "link" corre junto com o texto.
+                      accessibilityRole={Platform.OS === "web" ? "link" : "button"}
                       accessibilityLabel={`Versículo ${x.numero}. ${x.texto}`}
                       style={{
                         backgroundColor: marca ? corDoMarcador(marca, leitura.sepia) : undefined,
@@ -290,6 +293,7 @@ export function Leitor() {
               </Text>
             ) : null}
             <Texto estilo="footnote" cor="labelSecondary">{cap.data.versao === "ARA" ? "Almeida Revista e Atualizada (ARA)" : cap.data.versao}</Texto>
+            {cap.data.aviso ? <Texto estilo="footnote" cor="labelSecondary">{cap.data.aviso}</Texto> : null}
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               {anterior ? <Botao titulo={`‹ ${tituloDoCapitulo(anterior)}`} variante="tingida" onPress={() => router.replace({ pathname: "/biblia/[ref]", params: { ref: anterior } })} /> : <View />}
               {seguinte ? <Botao titulo={`${tituloDoCapitulo(seguinte)} ›`} variante="tingida" onPress={() => router.replace({ pathname: "/biblia/[ref]", params: { ref: seguinte } })} /> : null}
@@ -313,7 +317,7 @@ export function Leitor() {
                 onPress={() => marcar.mutate(cor)}
                 accessibilityRole="button"
                 accessibilityLabel={`Marcar de ${NOME_COR[cor].toLowerCase()}`}
-                style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: corDoMarcador(cor, leitura.sepia), borderWidth: marcas.get(verso.numero) === cor ? 3 : 1, borderColor: marcas.get(verso.numero) === cor ? c.tint : c.separator }}
+                style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: corDoMarcador(cor, leitura.sepia), borderWidth: marcas.get(verso.numero) === cor ? 3 : 1, borderColor: marcas.get(verso.numero) === cor ? c.tint : c.separator }}
               />
             ))}
           </View>

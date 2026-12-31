@@ -7,8 +7,10 @@ import { useState } from "react";
 import { Linking, View } from "react-native";
 import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { usePessoa } from "@/lib/sessao";
-import { Botao, Campo, Carregando, Chips, Erro, Icone, IconeLinha, Linha, Nota, Selo, Tela, Texto, Topo, Vazio } from "@/ui";
+import { Botao, Campo, Carregando, Chips, Erro, Icone, IconeLinha, Linha, Nota, Pessoas, Selo, Tela, Texto, Topo, Vazio } from "@/ui";
+import { vibrar } from "@/lib/vibrar";
 import { Imagem } from "@/ui/imagem";
+import { Folhas } from "@/ui/movimento";
 import { useCores } from "@/ui/tema";
 
 export function quandoSeEncontra(c: Pick<Celula, "diaSemana" | "horario">) {
@@ -57,19 +59,27 @@ export function Comunidade() {
             <Botao titulo="Fazer a chamada" bloco onPress={() => router.push("/voce/chamada")} />
           ) : proximo.euConfirmei ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50 }}>
-              <Icone ios="checkmark.circle.fill" android="check_circle" tamanho={28} cor={c.tint} />
-              <Texto estilo="headline" style={{ flex: 1 }}>Presença confirmada</Texto>
+              {presenca.isSuccess ? <Folhas alcance={64}><Icone ios="checkmark.circle.fill" android="check_circle" tamanho={30} cor={c.tint} /></Folhas> : <Icone ios="checkmark.circle.fill" android="check_circle" tamanho={30} cor={c.tint} />}
+              <Texto estilo="headline" style={{ flex: 1 }}>Você vai</Texto>
               <Botao titulo="Não vou mais" variante="simples" carregando={presenca.isPending} onPress={() => presenca.mutate(false)} />
             </View>
           ) : (
-            <Botao titulo="Eu vou" bloco carregando={presenca.isPending} onPress={() => presenca.mutate(true)} />
+            <Botao titulo="Eu vou" bloco carregando={presenca.isPending} onPress={() => { vibrar(); presenca.mutate(true); }} />
           )}
+          {proximo.confirmados ? (
+            <View accessible accessibilityLabel={`${plural(proximo.confirmados, "pessoa vai", "pessoas vão")}. Líderes: ${nomesDosLideres(celula)}`} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Pessoas nomes={celula.lideres.slice(0, 2).map((l) => l.nome)} total={proximo.confirmados} />
+              <View style={{ flex: 1 }}>
+                <Texto>{plural(proximo.confirmados, "pessoa vai", "pessoas vão")}</Texto>
+                <Texto estilo="footnote" cor="labelSecondary">Com {nomesDosLideres(celula)}</Texto>
+              </View>
+            </View>
+          ) : null}
           {presenca.error ? <Texto estilo="footnote" cor="statusDanger">{mensagem(presenca.error)}</Texto> : null}
         </View>
       ) : <Texto cor="labelSecondary">Ainda sem encontro marcado.</Texto>}
       <View style={{ marginTop: 4 }}>
         {proximo?.estudoTitulo ? <Linha titulo={proximo.estudoTitulo} subtitulo={proximo.estudoResumo ? `Estudo: ${proximo.estudoResumo.split("·")[0]?.trim()}` : "Estudo da semana"} inicio={<IconeLinha ios="book" android="menu_book" />} onPress={() => { const r = lerReferencia(proximo.estudoResumo?.split("·")[0]?.trim() ?? ""); router.push(r ? { pathname: "/biblia/[ref]", params: { ref: r.capitulo } } : "/biblia"); }} /> : null}
-        {proximo ? <Linha titulo={plural(proximo.confirmados, "pessoa confirmou", "pessoas confirmaram")} subtitulo={`Líderes: ${nomesDosLideres(celula)}`} inicio={<IconeLinha ios="person.2" android="group" />} /> : null}
         {celula.whatsappGrupo ? <Linha titulo="Grupo no WhatsApp" inicio={<IconeLinha ios="message" android="chat" />} onPress={() => Linking.openURL(celula.whatsappGrupo as string)} /> : null}
         <Linha titulo="Outras células" inicio={<IconeLinha ios="map" android="explore" />} ultima onPress={() => router.push("/comunidade/celulas")} />
       </View>
