@@ -8,6 +8,7 @@ import { Aviso, Botao, Cabecalho, CaixaErro, Carregando, Cartao, Chips, Entrada,
 import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { useSessao } from "@/lib/sessao";
 import { baixar, cn } from "@/lib/utils";
+import { perguntar } from "@/lib/perguntar";
 
 type Aba = "inscritos" | "checkin";
 
@@ -171,8 +172,8 @@ function ResumoEvento() {
                         <td className={cn(td, "numeros text-right")}>{i.idade ?? "—"}</td>
                         <td className={td}>
                           {i.situacao === "aguardando_pagamento" && podeConfirmarPagamento ? (
-                            <Botao pequeno variante="tingida" onClick={() => {
-                              if (confirm(`Confirmar o Pix de ${reais(i.valor)} de ${i.nome}? Confira antes no extrato.`)) {
+                            <Botao pequeno variante="tingida" onClick={async () => {
+                              if (await perguntar(`Confirmar o Pix de ${reais(i.valor)} de ${i.nome}? Confira antes no extrato.`, "Confirmar o Pix")) {
                                 acao.mutate(async () => { await repo.confirmarPagamentoInscricao(i.id); setResultado({ ok: true, mensagem: `Pagamento de ${i.nome} confirmado.` }); });
                               }
                             }}>Aguardando Pix · confirmar</Botao>

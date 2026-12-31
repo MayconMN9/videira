@@ -16,6 +16,7 @@
     "servidor:preparar": "bun run painel:build && bun run app:web:exportar",
     "servidor": "bun scripts/servidor.ts",
     "publicar:teste": "bun scripts/publicar-teste.ts",
+    "publicar:previa": "bun scripts/publicar-previa.ts",
     "tokens": "bun packages/tokens/gerar.ts",
     "seed": "bun packages/dados/gerar-seed.ts",
     "test": "bun test packages",

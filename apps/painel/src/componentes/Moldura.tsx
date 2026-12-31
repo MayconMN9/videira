@@ -11,6 +11,7 @@ import { useSessao } from "@/lib/sessao";
 import { guardarPreferencia, lerPreferencia, type Preferencia } from "@/lib/tema";
 import { cn } from "@/lib/utils";
 import { Avatar, Botao, Carregando } from "./ui";
+import { perguntar } from "@/lib/perguntar";
 
 interface Item {
   para: string;
@@ -128,7 +129,7 @@ function Rodape({ pessoa }: { pessoa: Pessoa }) {
       </div>
       {repo.modo === "demo" ? (
         <Botao pequeno variante="simples" className="justify-start" onClick={async () => {
-          if (confirm("Voltar todos os dados de exemplo ao começo? O que você mudou na demonstração some.")) {
+          if (await perguntar("Voltar todos os dados de exemplo ao começo? O que você mudou na demonstração some.", "Voltar ao começo")) {
             await reiniciarDemonstracao();
             location.reload();
           }

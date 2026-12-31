@@ -8,6 +8,7 @@ import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { useSessao } from "@/lib/sessao";
 import { AreaTexto, Botao, Campo, CaixaErro, Cartao, Chips, Entrada, Interruptor, Selecao, Selo } from "./ui";
 import { EscolherImagem, Imagem } from "./imagem";
+import { perguntar } from "@/lib/perguntar";
 
 const PUBLICOS = ["Toda a igreja", "Jovens", "Casais", "Mulheres", "Homens", "Kids", "Liderança"];
 
@@ -75,7 +76,7 @@ export function EditorEvento({ id, inicial, situacao }: { id: string | null; ini
         {situacao !== "publicado" ? (
           <Botao onClick={() => salvar.mutate("rascunho")} disabled={salvar.isPending}>Salvar rascunho</Botao>
         ) : (
-          <Botao onClick={() => { if (confirm("Encerrar o evento? Ele sai da Agenda do app e não recebe mais inscrições.")) salvar.mutate("encerrado"); }} disabled={salvar.isPending}>
+          <Botao onClick={async () => { if (await perguntar("Encerrar o evento? Ele sai da Agenda do app e não recebe mais inscrições.", "Encerrar")) salvar.mutate("encerrado"); }} disabled={salvar.isPending}>
             Encerrar evento
           </Botao>
         )}
