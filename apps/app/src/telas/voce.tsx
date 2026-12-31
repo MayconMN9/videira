@@ -1,6 +1,6 @@
 /** Você: perfil, contribuições, área da liderança (por papel), privacidade e dados, sair. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
+import { temRecibo, dataISO, contasParaLembrar,
   type Finalidade, type Preferencias, NOME_PAPEL, cuidaDePessoas, dataCompleta, fazCheckIn, hora, iniciais, pedeDespesa, podeAprovar,
   reais, temGestao, veTesouraria,
 } from "@videira/dados";
@@ -24,6 +24,9 @@ export function Voce() {
   const tesouraria = pessoa ? veTesouraria(pessoa) : false;
   const celula = useQuery({ queryKey: ["minha-celula"], queryFn: () => repo.minhaCelula(), enabled: Boolean(pessoa) });
   const despesas = useQuery({ queryKey: ["despesas-para-aprovar"], queryFn: () => repo.despesasParaAprovar(), enabled: tesouraria });
+  const contas = useQuery({ queryKey: ["contas-a-pagar"], queryFn: () => repo.contasAPagar(), enabled: tesouraria });
+  const lembrar = contasParaLembrar(contas.data ?? [], dataISO(repo.agora()));
+  const familia = useQuery({ queryKey: ["familia"], queryFn: () => repo.familia(), enabled: Boolean(pessoa) });
   const lideradas = useQuery({ queryKey: ["celulas-que-lidero"], queryFn: () => repo.celulasQueLidero(), enabled: Boolean(pessoa?.papeis.length) });
   if (!pessoa) return <Tela><Carregando /></Tela>;
   const minhasAprovacoes = (despesas.data ?? []).filter((d) => podeAprovar(pessoa, d.lancamento).pode).length;
@@ -54,12 +57,25 @@ export function Voce() {
         <Linha titulo="Meus ingressos" inicio={<IconeLinha ios="ticket.fill" android="confirmation_number" tom="magenta" />} ultima onPress={() => router.push("/ingressos")} />
       </Grupo>
 
+      <Secao titulo="Minha família">
+        <Grupo>
+          <Linha
+            titulo={familia.data ? familia.data.pessoas.map((p) => p.nome).join(", ") : "Família não cadastrada"}
+            subtitulo={familia.data ? `Responsável: ${familia.data.pessoas.find((p) => p.id === familia.data?.responsavelId)?.nome ?? "—"}` : "Peça à secretaria para juntar a sua família."}
+            inicio={<IconeLinha ios="figure.2.and.child.holdinghands" android="family_restroom" />}
+            seta={false}
+            ultima
+          />
+        </Grupo>
+      </Secao>
+
       {temGestao(pessoa) ? (
         <Secao titulo="Liderança">
           <Grupo>
             {tesouraria ? (
               <>
                 <Linha titulo="Tesouraria" subtitulo="Entradas, saídas e saldos do mês" inicio={<IconeLinha ios="building.columns.fill" android="account_balance" />} onPress={() => router.push("/voce/tesouraria")} />
+                <Linha titulo="Contas a pagar" subtitulo={lembrar.length ? "Atrasadas ou vencem em até 7 dias" : "Nada vencendo nesta semana"} inicio={<IconeLinha ios="calendar.badge.clock" android="event_upcoming" tom="azul" />} contador={lembrar.length} onPress={() => router.push("/voce/contas")} />
                 <Linha titulo="Aprovar despesas" inicio={<IconeLinha ios="checkmark.seal.fill" android="task_alt" tom="ambar" />} contador={minhasAprovacoes} onPress={() => router.push("/voce/aprovar")} />
               </>
             ) : null}
@@ -130,7 +146,10 @@ export function MinhasContribuicoes() {
   const [ano, setAno] = useState(anoAtual);
   const q = useQuery({ queryKey: ["minhas-contribuicoes", ano], queryFn: () => repo.minhasContribuicoes(ano) });
   const lista = q.data ?? [];
-  const confirmadas = lista.filter((l) => l.situacao !== "aguardando_pagamento" && l.situacao !== "recusado");
+  const eu = useSessao().sessao?.pessoa.id;
+  const deOutro = (l: (typeof lista)[number]) => l.contribuinteId !== eu;
+  const nomes = useQuery({ queryKey: ["familia"], queryFn: () => repo.familia() });
+  const confirmadas = lista.filter((l) => !deOutro(l) && l.situacao !== "aguardando_pagamento" && l.situacao !== "recusado");
   const total = confirmadas.reduce((s, l) => s + l.valor, 0);
   return (
     <Tela>
@@ -147,15 +166,15 @@ export function MinhasContribuicoes() {
               {lista.map((l, i) => (
                 <Linha
                   key={l.id}
-                  titulo={l.descricao}
-                  subtitulo={`${dataCompleta(l.data)}${l.forma === "pix" ? " · Pix" : l.forma === "dinheiro" ? " · Dinheiro" : ""}`}
+                  titulo={l.emFamilia ? `${l.descricao} da família` : l.descricao}
+                  subtitulo={`${deOutro(l) ? `Feito por ${nomes.data?.pessoas.find((p) => p.id === l.contribuinteId)?.nome ?? "um familiar"} · ` : ""}${dataCompleta(l.data)}${l.forma === "pix" ? " · Pix" : l.forma === "dinheiro" ? " · Dinheiro" : ""}`}
                   direita={
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
                       <Texto estilo="headline" style={{ fontVariant: ["tabular-nums"] }}>{reais(l.valor)}</Texto>
                       {l.situacao === "aguardando_pagamento" ? <Selo texto="Pix não pago" tom="atencao" /> : null}
                     </View>
                   }
-                  seta={false}
+                  onPress={temRecibo(l) ? () => router.push({ pathname: "/voce/recibo/[id]", params: { id: l.id } }) : undefined}
                   ultima={i === lista.length - 1}
                 />
               ))}
@@ -164,7 +183,7 @@ export function MinhasContribuicoes() {
             <Vazio titulo={`Nenhuma contribuição em ${ano}`} />
           )}
           <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>
-            Só você e a tesouraria veem as suas contribuições. Pix que você gerou e não pagou não contam no total.
+            Toque numa contribuição para abrir o recibo. Só você, a tesouraria e os pastores veem as suas contribuições. O dízimo da família aparece também para os seus familiares e conta só no total de quem fez. Pix que você gerou e não pagou não contam no total.
           </Texto>
         </>
       )}

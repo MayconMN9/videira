@@ -125,6 +125,8 @@ export type FormaPagamento = "pix" | "dinheiro" | "cartao" | "transferencia" | "
 
 export interface Categoria {
   id: Id;
+  /** Chave fixa das categorias que o app usa, como "dizimos". */
+  chave?: string | null;
   nome: string;
   tipo: "entrada" | "saida";
 }
@@ -169,6 +171,45 @@ export interface Lancamento {
   txid: string | null;
   /** Linha do orçamento de um evento, como "Local" ou "Alimentação". */
   rubrica: string | null;
+  /** Dia em que a conta vence (saídas). Depois de paga, "data" vira o dia do pagamento e o vencimento continua aqui. */
+  vencimento?: DataISO | null;
+  pagoEm?: DataISO | null;
+  /** Parcelas da mesma compra têm a mesma série. */
+  serieId?: Id | null;
+  parcela?: number | null;
+  totalParcelas?: number | null;
+  /** Conta que se repete todo mês, e o mês desta ("2026-11"). */
+  contaFixaId?: Id | null;
+  competencia?: string | null;
+  /** Dízimo da família: um valor só, feito pelo contribuinte, que vale para os familiares da época. */
+  emFamilia?: boolean;
+  familiaIds?: Id[] | null;
+  familiares?: string[] | null;
+}
+
+/** Conta que vem todo mês, sem data para acabar, como o aluguel. O reajuste vale de um dia em diante. */
+export interface ContaFixa {
+  id: Id;
+  descricao: string;
+  detalhe: string | null;
+  dia: number;
+  inicio: DataISO;
+  fim: DataISO | null;
+  categoriaId: Id | null;
+  centroId: Id | null;
+  contaId: Id | null;
+  forma: FormaPagamento | null;
+  valores: { aPartir: DataISO; valor: Centavos }[];
+  /** Até este valor, os próximos meses já nascem aprovados. */
+  valorAprovado: Centavos | null;
+  aprovadoPorId: Id | null;
+  criadoPorId: Id | null;
+}
+
+export interface Familia {
+  id: Id;
+  responsavelId: Id;
+  pessoas: { id: Id; nome: string }[];
 }
 
 export interface RegistroHistorico {

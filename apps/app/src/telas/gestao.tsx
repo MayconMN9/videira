@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type Aviso, type Lancamento, type PublicoAviso, type TipoAviso, LIMITE_SEM_PASTOR, cuidaDePessoas, dataCurta, dataISO, dataPorExtenso,
-  hora, mascararReais, mascararTelefone, mesISO, mesPorExtenso, podeAprovar, podeEnviarAviso, precisaDoPastor, reais, somarDias, somarMeses,
+  hora, mascararReais, mascararTelefone, mesISO, mesPorExtenso, podeAprovar, podeEnviarAviso, prazoDaConta, precisaDoPastor, reais, somarDias, somarMeses,
 } from "@videira/dados";
 import { raio } from "@videira/tokens";
 import * as Haptics from "expo-haptics";
@@ -97,15 +97,15 @@ export function Tesouraria() {
             </Grupo>
           </Secao>
 
-          {d.vencimentos.length ? (
-            <Secao titulo="Contas a pagar nos próximos dias">
-              <Grupo>
-                {d.vencimentos.map((l, i) => (
-                  <Linha key={l.id} titulo={l.descricao} subtitulo={`Vence ${dataCurta(l.data)}`} valor={reais(l.valor)} seta={false} ultima={i === d.vencimentos.length - 1} />
-                ))}
-              </Grupo>
-            </Secao>
-          ) : null}
+          <Grupo>
+            <Linha
+              titulo="Contas a pagar"
+              subtitulo={d.vencimentos[0] ? `${d.vencimentos[0].descricao}: ${prazoDaConta(d.vencimentos[0], dataISO(repo.agora())).texto.toLowerCase()}` : "Nada vencendo nos próximos dias"}
+              contador={d.vencimentos.length}
+              ultima
+              onPress={() => router.push("/voce/contas")}
+            />
+          </Grupo>
           <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>
             Para lançar entradas, conferir o extrato e tirar relatórios, use o painel no computador.
           </Texto>
@@ -178,7 +178,7 @@ export function AprovarDespesas() {
               <Texto estilo="title3" style={{ fontVariant: ["tabular-nums"] }}>{reais(l.valor)}</Texto>
             </View>
             <Texto estilo="footnote" cor="labelSecondary">
-              Pedido por {d.pedidoPor} · {dataCurta(l.data)}{l.reembolsarParaId ? " · reembolso por Pix" : ""}
+              {l.totalParcelas ? `Em ${l.totalParcelas} parcelas, a primeira em ${dataCurta(l.data)}. ` : l.contaFixaId ? "Todo mês, até encerrar. " : ""}Pedido por {d.pedidoPor} · {dataCurta(l.data)}{l.reembolsarParaId ? " · reembolso por Pix" : ""}
             </Texto>
             {l.detalhe ? <Texto estilo="subheadline">{l.detalhe}</Texto> : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>

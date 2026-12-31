@@ -13,6 +13,7 @@ import { Route as PainelRouteImport } from './routes/_painel'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as PainelIndexRouteImport } from './routes/_painel/index'
 import { Route as PainelAvisosRouteImport } from './routes/_painel/avisos'
+import { Route as PainelContasRouteImport } from './routes/_painel/contas'
 import { Route as PainelLancamentosRouteImport } from './routes/_painel/lancamentos'
 import { Route as PainelMembrosRouteImport } from './routes/_painel/membros'
 import { Route as PainelRelatoriosRouteImport } from './routes/_painel/relatorios'
@@ -38,6 +39,11 @@ const PainelIndexRoute = PainelIndexRouteImport.update({
 const PainelAvisosRoute = PainelAvisosRouteImport.update({
   id: '/avisos',
   path: '/avisos',
+  getParentRoute: () => PainelRoute,
+} as any)
+const PainelContasRoute = PainelContasRouteImport.update({
+  id: '/contas',
+  path: '/contas',
   getParentRoute: () => PainelRoute,
 } as any)
 const PainelLancamentosRoute = PainelLancamentosRouteImport.update({
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/': typeof PainelIndexRoute
   '/entrar': typeof EntrarRoute
   '/avisos': typeof PainelAvisosRoute
+  '/contas': typeof PainelContasRoute
   '/lancamentos': typeof PainelLancamentosRoute
   '/membros': typeof PainelMembrosRoute
   '/relatorios': typeof PainelRelatoriosRoute
@@ -91,6 +98,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/entrar': typeof EntrarRoute
   '/avisos': typeof PainelAvisosRoute
+  '/contas': typeof PainelContasRoute
   '/lancamentos': typeof PainelLancamentosRoute
   '/membros': typeof PainelMembrosRoute
   '/relatorios': typeof PainelRelatoriosRoute
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/_painel': typeof PainelRouteWithChildren
   '/entrar': typeof EntrarRoute
   '/_painel/avisos': typeof PainelAvisosRoute
+  '/_painel/contas': typeof PainelContasRoute
   '/_painel/lancamentos': typeof PainelLancamentosRoute
   '/_painel/membros': typeof PainelMembrosRoute
   '/_painel/relatorios': typeof PainelRelatoriosRoute
@@ -120,6 +129,7 @@ export interface FileRouteTypes {
     | '/'
     | '/entrar'
     | '/avisos'
+    | '/contas'
     | '/lancamentos'
     | '/membros'
     | '/relatorios'
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
   to:
     | '/entrar'
     | '/avisos'
+    | '/contas'
     | '/lancamentos'
     | '/membros'
     | '/relatorios'
@@ -144,6 +155,7 @@ export interface FileRouteTypes {
     | '/_painel'
     | '/entrar'
     | '/_painel/avisos'
+    | '/_painel/contas'
     | '/_painel/lancamentos'
     | '/_painel/membros'
     | '/_painel/relatorios'
@@ -187,6 +199,13 @@ declare module '@tanstack/react-router' {
       path: '/avisos'
       fullPath: '/avisos'
       preLoaderRoute: typeof PainelAvisosRouteImport
+      parentRoute: typeof PainelRoute
+    }
+    '/_painel/contas': {
+      id: '/_painel/contas'
+      path: '/contas'
+      fullPath: '/contas'
+      preLoaderRoute: typeof PainelContasRouteImport
       parentRoute: typeof PainelRoute
     }
     '/_painel/lancamentos': {
@@ -243,6 +262,7 @@ declare module '@tanstack/react-router' {
 
 interface PainelRouteChildren {
   PainelAvisosRoute: typeof PainelAvisosRoute
+  PainelContasRoute: typeof PainelContasRoute
   PainelLancamentosRoute: typeof PainelLancamentosRoute
   PainelMembrosRoute: typeof PainelMembrosRoute
   PainelRelatoriosRoute: typeof PainelRelatoriosRoute
@@ -255,6 +275,7 @@ interface PainelRouteChildren {
 
 const PainelRouteChildren: PainelRouteChildren = {
   PainelAvisosRoute: PainelAvisosRoute,
+  PainelContasRoute: PainelContasRoute,
   PainelLancamentosRoute: PainelLancamentosRoute,
   PainelMembrosRoute: PainelMembrosRoute,
   PainelRelatoriosRoute: PainelRelatoriosRoute,

@@ -1,8 +1,8 @@
 /** Moldura do painel: menu lateral (vira gaveta no celular), pessoa logada, tema e saída. */
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { NOME_PAPEL, cuidaDePessoas, editaEventos, iniciais, podeAprovar, temGestao, veTesouraria, type Pessoa } from "@videira/dados";
-import { CalendarDays, ChartColumn, Church, House, ListChecks, LogOut, Megaphone, Menu, Monitor, Moon, RotateCcw, Sun, UserPlus, Users, Wallet, X } from "lucide-react";
+import { NOME_PAPEL, contasParaLembrar, dataISO, cuidaDePessoas, editaEventos, iniciais, podeAprovar, temGestao, veTesouraria, type Pessoa } from "@videira/dados";
+import { CalendarClock, CalendarDays, ChartColumn, Church, House, ListChecks, LogOut, Megaphone, Menu, Monitor, Moon, RotateCcw, Sun, UserPlus, Users, Wallet, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { useRepo } from "@/lib/consultas";
@@ -18,9 +18,10 @@ interface Item {
   nome: string;
   Icone: typeof House;
   contador?: number;
+  rotuloContador?: string;
 }
 
-function itensDo(p: Pessoa, aprovacoes: number): { secao: string | null; itens: Item[] }[] {
+function itensDo(p: Pessoa, aprovacoes: number, vencendo: number): { secao: string | null; itens: Item[] }[] {
   const grupos: { secao: string | null; itens: Item[] }[] = [{ secao: null, itens: [{ para: "/", nome: "Visão geral", Icone: House }] }];
   if (cuidaDePessoas(p) || veTesouraria(p)) {
     grupos.push({
@@ -36,6 +37,7 @@ function itensDo(p: Pessoa, aprovacoes: number): { secao: string | null; itens: 
       secao: "Tesouraria",
       itens: [
         { para: "/lancamentos", nome: "Lançamentos", Icone: Wallet },
+        { para: "/contas", nome: "Contas a pagar", Icone: CalendarClock, contador: vencendo, rotuloContador: "vencendo" },
         { para: "/lancamentos", busca: { situacao: "para_aprovar" }, nome: "Aprovações", Icone: ListChecks, contador: aprovacoes },
       ],
     });
@@ -56,9 +58,11 @@ function Navegacao({ pessoa, aoNavegar }: { pessoa: Pessoa; aoNavegar?: () => vo
     enabled: veTesouraria(pessoa),
   });
   const aprovacoes = (pendentes ?? []).filter((d) => podeAprovar(pessoa, d.lancamento).pode).length;
+  const { data: contas } = useQuery({ queryKey: ["contas-a-pagar"], queryFn: () => repo.contasAPagar(), enabled: veTesouraria(pessoa) });
+  const vencendo = contasParaLembrar(contas ?? [], dataISO(repo.agora())).length;
   return (
     <nav aria-label="Painel" className="flex flex-col gap-5">
-      {itensDo(pessoa, aprovacoes).map((g) => (
+      {itensDo(pessoa, aprovacoes, vencendo).map((g) => (
         <div key={g.secao ?? "inicio"} className="flex flex-col gap-0.5">
           {g.secao ? <p className="px-3 pb-1 text-[13px] leading-[18px] text-texto-2">{g.secao}</p> : null}
           {g.itens.map((i) => (
@@ -73,7 +77,7 @@ function Navegacao({ pessoa, aoNavegar }: { pessoa: Pessoa; aoNavegar?: () => vo
               <i.Icone className="size-5 shrink-0" aria-hidden />
               <span className="flex-1">{i.nome}</span>
               {i.contador ? (
-                <span className="numeros min-w-[22px] rounded-full bg-primaria px-1.5 text-center text-[13px] leading-[22px] font-bold text-sobre-primaria" aria-label={`${i.contador} para aprovar`}>
+                <span className="numeros min-w-[22px] rounded-full bg-primaria px-1.5 text-center text-[13px] leading-[22px] font-bold text-sobre-primaria" aria-label={`${i.contador} ${i.rotuloContador ?? "para aprovar"}`}>
                   {i.contador}
                 </span>
               ) : null}

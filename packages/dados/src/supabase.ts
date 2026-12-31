@@ -2,6 +2,7 @@
  * Fonte Supabase: o banco de verdade. As regras ficam no servidor (políticas de linha e funções);
  * aqui só se busca, se grava e se converte de snake_case para os tipos do domínio.
  */
+import { contasParaLembrar, montarRecibo, prazoDaConta, temRecibo } from "./contas";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agrupar, doMes, efeito, paraAprovar, pixParaConciliar, semNota, serieMensal, totais, usoDoOrcamento, vencimentos } from "./calculos";
 import { planilha, rubricaPorDescricao } from "./demo";
@@ -9,7 +10,7 @@ import { abrirReferencia, tituloDoCapitulo } from "./biblia";
 import { TRECHOS_BIBLIA } from "./exemplo";
 import { dataISO, diasEntre, normalizarTelefone, somarDias, somarMeses } from "./formato";
 import { pixCopiaECola } from "./pix";
-import { podeAprovar } from "./regras";
+import { veTesouraria, podeAprovar } from "./regras";
 import type {
   Cadastro, Canal, ContagemPessoas, Contribuicao, DadosEvento, DadosLancamento, DadosPessoa, DespesaParaAprovar,
   DetalheEvento, FiltroLancamentos, FiltroPessoas, Ingresso, InicioMembro, LinhaPessoa, NovaContribuicao, NovoAviso, Pagina,
@@ -17,7 +18,7 @@ import type {
 } from "./repositorio";
 import type {
   Aviso, Autorizacao, CapituloBiblia, Categoria, Celula, CentroCusto, Consentimento, Conta, Encontro, Evento, Id, Igreja,
-  Inscricao, ItemAgenda, ItemChamada, Lancamento, Marcador, Orcamento, Papel, Pessoa, Preferencias, PublicoAviso, Sessao,
+  ContaFixa, Familia, Inscricao, ItemAgenda, ItemChamada, Lancamento, Marcador, Orcamento, Papel, Pessoa, Preferencias, PublicoAviso, Sessao,
   SituacaoEvento, Versiculo,
 } from "./tipos";
 
@@ -83,6 +84,8 @@ function lancamentoDe(r: Linha): Lancamento {
     contribuinteId: r.contribuinte_id, eventoId: r.evento_id, reembolsarParaId: r.reembolsar_para_id, estornoDeId: r.estorno_de_id,
     estornadoEm: r.estornado_em, criadoPorId: r.criado_por_id, criadoEm: r.criado_em, aprovadoPorId: r.aprovado_por_id,
     aprovadoEm: r.aprovado_em, recusaMotivo: r.recusa_motivo, txid: r.txid, rubrica: r.rubrica,
+    vencimento: r.vencimento, pagoEm: r.pago_em, serieId: r.serie_id, parcela: r.parcela, totalParcelas: r.total_parcelas, contaFixaId: r.conta_fixa_id,
+    competencia: r.competencia, emFamilia: Boolean(r.em_familia), familiaIds: r.familia_ids, familiares: r.familiares,
   };
 }
 
@@ -306,8 +309,8 @@ export class RepositorioSupabase implements Repositorio {
     };
   }
 
-  async contribuir({ categoria, valor, campanha }: NovaContribuicao) {
-    const r = await ok(this.db.rpc("contribuir", { p_igreja: this.igrejaId, p_categoria: categoria, p_valor: valor, p_campanha: campanha ?? null }));
+  async contribuir({ categoria, valor, campanha, emFamilia }: NovaContribuicao) {
+    const r = await ok(this.db.rpc("contribuir", { p_igreja: this.igrejaId, p_categoria: categoria, p_valor: valor, p_campanha: campanha ?? null, p_em_familia: Boolean(emFamilia) }));
     return this.comoContribuicao(lancamentoDe(r as Linha));
   }
 
@@ -317,8 +320,26 @@ export class RepositorioSupabase implements Repositorio {
 
   async minhasContribuicoes(ano: number) {
     const p = await this.eu();
-    const linhas = await ok(this.db.from("lancamentos").select("*").eq("contribuinte_id", p.id).gte("data", `${ano}-01-01`).lte("data", `${ano}-12-31`).neq("situacao", "cancelado").order("data", { ascending: false }).order("criado_em", { ascending: false }));
+    const linhas = await ok(this.db.from("lancamentos").select("*").eq("tipo", "entrada").is("estorno_de_id", null).or(`contribuinte_id.eq.${p.id},and(familia_ids.cs.{${p.id}},situacao.neq.aguardando_pagamento)`).gte("data", `${ano}-01-01`).lte("data", `${ano}-12-31`).neq("situacao", "cancelado").order("data", { ascending: false }).order("criado_em", { ascending: false }));
     return (linhas ?? []).map(lancamentoDe);
+  }
+
+  // -------------------------------------------------------------- família e recibo
+
+  async recibo(id: Id) {
+    const l = lancamentoDe(await um(this.db.from("lancamentos").select("*").eq("id", id).single()));
+    if (!temRecibo(l)) throw new Error("O recibo sai quando o pagamento é confirmado.");
+    const nome = await ok(this.db.rpc("nome_no_recibo", { p_lancamento: id }));
+    return montarRecibo(l, String(nome ?? ""), await this.igreja());
+  }
+
+  async familia(pessoaId?: Id): Promise<Familia | null> {
+    const f = (await ok(this.db.rpc("ver_familia", { p_igreja: this.igrejaId, p_pessoa: pessoaId ?? null }))) as Linha | null;
+    return f ? { id: f.id, responsavelId: f.responsavel_id, pessoas: f.pessoas } : null;
+  }
+
+  async salvarFamilia(responsavelId: Id, pessoas: Id[]) {
+    await ok(this.db.rpc("salvar_familia", { p_responsavel: responsavelId, p_pessoas: pessoas }));
   }
 
   // -------------------------------------------------------------- eventos
@@ -467,10 +488,10 @@ export class RepositorioSupabase implements Repositorio {
     const [doMesAtual, pendentes, futuros, saldos] = await Promise.all([
       this.lancamentosEntre(`${mes}-01`, this.ultimoDia(mes)),
       ok(this.db.from("lancamentos").select("*").eq("igreja_id", this.igrejaId).eq("situacao", "para_aprovar")),
-      ok(this.db.from("lancamentos").select("*").eq("igreja_id", this.igrejaId).eq("tipo", "saida").eq("situacao", "aprovado").gte("data", hoje).lte("data", somarDias(hoje, 10))),
+      ok(this.db.from("lancamentos").select("*").eq("igreja_id", this.igrejaId).eq("tipo", "saida").eq("situacao", "aprovado").is("estornado_em", null).lte("data", somarDias(hoje, 10))),
       this.saldos(),
     ]);
-    const lp = (pendentes ?? []).map(lancamentoDe);
+    const lp = paraAprovar((pendentes ?? []).map(lancamentoDe));
     return {
       mes, ...totais(doMesAtual),
       paraAprovar: { quantidade: lp.length, total: lp.reduce((s, l) => s + l.valor, 0), queEuPossoAprovar: lp.filter((l) => podeAprovar(p, l).pode).length },
@@ -539,7 +560,7 @@ export class RepositorioSupabase implements Repositorio {
 
   async categorias(): Promise<Categoria[]> {
     const linhas = await ok(this.db.from("categorias").select("*").eq("igreja_id", this.igrejaId).order("nome"));
-    return (linhas ?? []).map((r: Linha) => ({ id: r.id, nome: r.nome, tipo: r.tipo }));
+    return (linhas ?? []).map((r: Linha) => ({ id: r.id, nome: r.nome, tipo: r.tipo, chave: r.chave }));
   }
 
   async centros(): Promise<CentroCusto[]> {
@@ -599,10 +620,12 @@ export class RepositorioSupabase implements Repositorio {
       ok(this.db.from("encontros").select("celula_id").eq("igreja_id", this.igrejaId).not("chamada_feita_em", "is", null).gt("data", somarDias(hoje, -7)).lte("data", hoje)),
       this.resumoEventos(),
     ]);
+    const financas = veTesouraria(await this.eu());
+    const vencendo = financas ? contasParaLembrar(await this.contasAPagar(), hoje) : [];
     const ps = (pessoas ?? []) as Linha[];
     const membros = ps.filter((x) => x.situacao === "membro");
     const visitantes = ps.filter((x) => x.situacao === "visitante" && diasEntre(dataISO(x.criado_em), hoje) <= 30);
-    const lp = (pendentes ?? []).map(lancamentoDe);
+    const lp = paraAprovar((pendentes ?? []).map(lancamentoDe));
     const { count: totalCelulas } = await this.db.from("celulas").select("id", { count: "exact", head: true }).eq("igreja_id", this.igrejaId).eq("ativa", true);
     return {
       mes,
@@ -615,6 +638,7 @@ export class RepositorioSupabase implements Repositorio {
       pendencias: {
         despesasParaAprovar: { quantidade: lp.length, total: lp.reduce((s, l) => s + l.valor, 0) },
         visitantesSemContato: visitantes.filter((x) => !x.contatado_em).length,
+        contasVencendo: { quantidade: vencendo.length, total: vencendo.reduce((s, l) => s + l.valor, 0), atrasadas: vencendo.filter((l) => prazoDaConta(l, hoje).prazo === "atrasada").length },
         semNota: semNota(doMes(lancs, mes)).length,
         pixParaConciliar: pixParaConciliar(lancs).length,
       },
@@ -654,11 +678,59 @@ export class RepositorioSupabase implements Repositorio {
     const linha = {
       tipo: d.tipo, valor: d.valor, data: d.data, descricao: d.descricao.trim(), detalhe: d.detalhe ?? null, categoria_id: d.categoriaId ?? null,
       centro_id: d.centroId ?? null, conta_id: d.contaId ?? null, conta_destino_id: d.contaDestinoId ?? null, forma: d.forma ?? null, evento_id: d.eventoId ?? null,
+      vencimento: d.tipo === "saida" ? d.data : null, pago_em: d.tipo === "saida" ? (d.pagoEm ?? null) : null,
+      ...(id ? {} : { contribuinte_id: d.tipo === "entrada" ? (d.contribuinteId ?? null) : null, em_familia: d.tipo === "entrada" && Boolean(d.contribuinteId && d.emFamilia) }),
     };
     const r = id
       ? await um(this.db.from("lancamentos").update(linha).eq("id", id).select().single())
       : await um(this.db.from("lancamentos").insert({ ...linha, igreja_id: this.igrejaId, situacao: d.tipo === "saida" ? "para_aprovar" : "pago" }).select().single());
     return lancamentoDe(r);
+  }
+
+  private dadosDaConta(d: DadosLancamento) {
+    return {
+      p_igreja: this.igrejaId, p_valor: d.valor, p_vencimento: d.data, p_descricao: d.descricao, p_detalhe: d.detalhe ?? null, p_categoria: d.categoriaId ?? null,
+      p_centro: d.centroId ?? null, p_conta: d.contaId ?? null, p_forma: d.forma ?? null,
+    };
+  }
+
+  async contasAPagar() {
+    await ok(this.db.rpc("gerar_contas_do_mes", { p_igreja: this.igrejaId }));
+    const linhas = await ok(this.db.from("lancamentos").select("*").eq("igreja_id", this.igrejaId).eq("tipo", "saida").in("situacao", ["aprovado", "para_aprovar"]).is("pago_em", null).is("estornado_em", null).is("estorno_de_id", null).order("data").order("descricao").limit(1000));
+    return (linhas ?? []).map(lancamentoDe);
+  }
+
+  async marcarPaga(id: Id, { data, contaId }: { data: string; contaId?: Id | null }) {
+    await ok(this.db.rpc("marcar_paga", { p_id: id, p_data: data, p_conta: contaId ?? null }));
+  }
+
+  async reabrirConta(id: Id) {
+    await ok(this.db.rpc("reabrir_conta", { p_id: id }));
+  }
+
+  async lancarParcelado(d: DadosLancamento, parcelas: number) {
+    return ((await ok(this.db.rpc("lancar_parcelado", { ...this.dadosDaConta(d), p_parcelas: parcelas }))) as Linha[]).map(lancamentoDe);
+  }
+
+  async contasFixas(): Promise<ContaFixa[]> {
+    const linhas = await ok(this.db.from("contas_fixas").select("*, valores:contas_fixas_valores(a_partir, valor)").eq("igreja_id", this.igrejaId).or(`fim.is.null,fim.gte.${await this.hoje()}`).order("dia"));
+    return (linhas ?? []).map((r: Linha) => ({
+      id: r.id, descricao: r.descricao, detalhe: r.detalhe, dia: r.dia, inicio: r.inicio, fim: r.fim, categoriaId: r.categoria_id, centroId: r.centro_id, contaId: r.conta_id, forma: r.forma,
+      valores: r.valores.map((v: Linha) => ({ aPartir: v.a_partir, valor: Number(v.valor) })), valorAprovado: r.valor_aprovado === null ? null : Number(r.valor_aprovado),
+      aprovadoPorId: r.aprovado_por_id, criadoPorId: r.criado_por_id,
+    }));
+  }
+
+  async criarContaFixa(d: DadosLancamento) {
+    await ok(this.db.rpc("criar_conta_fixa", this.dadosDaConta(d)));
+  }
+
+  async reajustarContaFixa(id: Id, valor: number, aPartir: string) {
+    await ok(this.db.rpc("reajustar_conta_fixa", { p_id: id, p_valor: valor, p_a_partir: aPartir }));
+  }
+
+  async encerrarContaFixa(id: Id, ultimoDia: string) {
+    await ok(this.db.rpc("encerrar_conta_fixa", { p_id: id, p_ultimo: ultimoDia }));
   }
 
   async estornar(id: Id, motivo: string) {

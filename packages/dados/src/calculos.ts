@@ -1,4 +1,5 @@
 /** Contas da tesouraria, iguais na demonstração e no Supabase: as duas fontes entregam lançamentos e estas funções somam. */
+import { emAberto, vencimentoDe } from "./contas";
 import { somarMeses } from "./formato";
 import { conta, realizado } from "./regras";
 import type { Categoria, CentroCusto, Centavos, Conta, DataISO, Lancamento, Orcamento } from "./tipos";
@@ -77,16 +78,25 @@ export function agrupar(
     .sort((a, b) => b.valor - a.valor);
 }
 
+/** O que espera aprovação, uma linha por decisão: a compra parcelada aparece uma vez, com o total; a conta mensal, uma vez. */
 export function paraAprovar(lancamentos: Lancamento[]): Lancamento[] {
-  return lancamentos.filter((l) => l.situacao === "para_aprovar").sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
+  const vistas = new Set<string>();
+  const pendentes = lancamentos.filter((l) => l.situacao === "para_aprovar").sort((a, b) => a.criadoEm.localeCompare(b.criadoEm) || a.data.localeCompare(b.data));
+  return pendentes.flatMap((l) => {
+    const chave = l.serieId ?? l.contaFixaId;
+    if (!chave) return [l];
+    if (vistas.has(chave)) return [];
+    vistas.add(chave);
+    return l.serieId ? [{ ...l, valor: pendentes.filter((x) => x.serieId === l.serieId).reduce((s, x) => s + x.valor, 0) }] : [l];
+  });
 }
 
-/** Saídas aprovadas que ainda vão vencer. */
+/** Saídas aprovadas atrasadas ou que vencem nos próximos dias. */
 export function vencimentos(lancamentos: Lancamento[], hoje: DataISO, dias = 10): Lancamento[] {
   const limite = new Date(`${hoje}T00:00:00Z`).getTime() + dias * 86_400_000;
   return lancamentos
-    .filter((l) => l.tipo === "saida" && l.situacao === "aprovado" && l.data >= hoje && new Date(`${l.data}T00:00:00Z`).getTime() <= limite)
-    .sort((a, b) => a.data.localeCompare(b.data));
+    .filter((l) => emAberto(l) && l.situacao === "aprovado" && new Date(`${vencimentoDe(l)}T00:00:00Z`).getTime() <= limite)
+    .sort((a, b) => vencimentoDe(a).localeCompare(vencimentoDe(b)));
 }
 
 export function semNota(lancamentos: Lancamento[]): Lancamento[] {

@@ -5,7 +5,7 @@
  */
 import { saldos } from "./calculos";
 import { momento, somarDias, somarMeses } from "./formato";
-import type {
+import type { ContaFixa,
   Aviso, Categoria, CentroCusto, Conta, Consentimento, Evento, Id, Igreja, Inscricao, ItemAgenda, Lancamento,
   Marcador, Orcamento, Papel, Pessoa, Preferencias, RegistroHistorico, SituacaoPessoa,
 } from "./tipos";
@@ -72,6 +72,8 @@ export interface Base {
   avisos: AvisoBase[];
   agenda: ItemAgenda[];
   marcadores: Record<Id, Marcador[]>;
+  contasFixas: ContaFixa[];
+  familias: { id: Id; responsavelId: Id }[];
 }
 
 const IGREJA_ID = "igreja-goianira";
@@ -291,7 +293,7 @@ export function criarExemplo(): Base {
   ];
 
   const categorias: Categoria[] = [
-    { id: "cat-dizimos", nome: "Dízimos", tipo: "entrada" },
+    { id: "cat-dizimos", chave: "dizimos", nome: "Dízimos", tipo: "entrada" },
     { id: "cat-ofertas", nome: "Ofertas", tipo: "entrada" },
     { id: "cat-campanhas", nome: "Campanhas", tipo: "entrada" },
     { id: "cat-eventos-in", nome: "Eventos", tipo: "entrada" },
@@ -506,6 +508,16 @@ export function criarExemplo(): Base {
   const alvo: Record<Id, number> = { "conta-banco": 2_431_000, "conta-pix": 592_000, "conta-caixa": 125_000 };
   for (const s of saldos(contas, lancamentos, HOJE_DEMO)) s.conta.saldoInicial = (alvo[s.conta.id] ?? 0) - s.saldo;
 
+  for (const x of pessoas) if (x.id === "p-rafael" || x.id === "p-anaclara") x.familiaId = "fam-souza";
+  const contasFixas: ContaFixa[] = [
+    { id: "cf-aluguel", descricao: "Aluguel do salão anexo", detalhe: null, dia: 20, inicio: "2026-11-20", fim: null, categoriaId: "cat-aluguel", centroId: "cc-templo", contaId: "conta-banco", forma: "boleto", valores: [{ aPartir: "2026-11-20", valor: 480_000 }], valorAprovado: 480_000, aprovadoPorId: "p-marcos", criadoPorId: "p-ana" },
+    { id: "cf-internet", descricao: "Internet do templo", detalhe: null, dia: 22, inicio: "2026-11-22", fim: null, categoriaId: "cat-consumo", centroId: "cc-templo", contaId: "conta-banco", forma: "boleto", valores: [{ aPartir: "2026-11-22", valor: 18_990 }], valorAprovado: 18_990, aprovadoPorId: "p-ana", criadoPorId: "p-helena" },
+  ];
+  for (const cf of contasFixas) {
+    const l = lancamentos.find((x) => x.descricao === cf.descricao && x.data === cf.inicio);
+    if (l) Object.assign(l, { contaFixaId: cf.id, competencia: cf.inicio.slice(0, 7), vencimento: cf.inicio });
+  }
+
   const orcamentos: Orcamento[] = [
     ["cat-pessoal", 1_500_000], ["cat-aluguel", 480_000], ["cat-consumo", 300_000], ["cat-manutencao", 400_000],
     ["cat-servicos", 200_000], ["cat-impostos", 160_000], ["cat-missoes", 650_000], ["cat-acao", 350_000],
@@ -621,7 +633,8 @@ export function criarExemplo(): Base {
 
   return {
     igreja, pessoas, preferencias, consentimentos, celulas, encontros, pedidosCelula: [], contas, categorias, centros,
-    orcamentos, lancamentos, historico, eventos, inscricoes, avisos, agenda, marcadores,
+    orcamentos, lancamentos, historico, eventos, inscricoes, avisos, agenda, marcadores, contasFixas,
+    familias: [{ id: "fam-souza", responsavelId: "p-rafael" }],
   };
 }
 

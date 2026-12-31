@@ -7,6 +7,7 @@ import {
 import { Plus, Search, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Aviso, Avatar, Botao, Cabecalho, CaixaErro, Campo, Carregando, Chips, Entrada, Folha, Kpi, Paginacao, Selecao, Selo, Tabela, Vazio, td, th } from "@/componentes/ui";
+import { PessoaBusca } from "@/componentes/PessoaBusca";
 import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { useSessao } from "@/lib/sessao";
 import { cn } from "@/lib/utils";
@@ -233,6 +234,7 @@ function Ficha({ aberta, id, aoFechar, podeEditar }: { aberta: boolean; id: stri
             <Campo rotulo="Nascimento">{(cid) => <Entrada id={cid} type="date" value={d.nascimento ?? ""} onChange={(e) => set({ nascimento: e.target.value || null })} />}</Campo>
             <Campo rotulo="Bairro">{(cid) => <Entrada id={cid} value={d.bairro ?? ""} onChange={(e) => set({ bairro: e.target.value || null })} />}</Campo>
           </div>
+          {id && p ? <FamiliaDaFicha pessoa={p} podeEditar={podeEditar} /> : <p className="text-[13px] text-texto-2">Depois de cadastrar, abra a ficha para juntar a família.</p>}
           <fieldset className="m-0 flex flex-col gap-2 border-0 p-0" disabled={!mudaPapeis || !podeEditar}>
             <legend className="mb-1 text-[13px] font-semibold text-texto-2">Papéis na liderança</legend>
             {PAPEIS.map((x) => (
@@ -248,5 +250,43 @@ function Ficha({ aberta, id, aoFechar, podeEditar }: { aberta: boolean; id: stri
         </fieldset>
       )}
     </Folha>
+  );
+}
+
+/** Família: um responsável e quem faz parte. É o que permite o dízimo da família. Cada mudança já grava. */
+function FamiliaDaFicha({ pessoa, podeEditar }: { pessoa: Pessoa; podeEditar: boolean }) {
+  const repo = useRepo();
+  const recarregar = useRecarregar();
+  const q = useQuery({ queryKey: ["familia", pessoa.id], queryFn: () => repo.familia(pessoa.id) });
+  const [erro, setErro] = useState<string | null>(null);
+  const salvar = useMutation({
+    mutationFn: ({ responsavel, ids }: { responsavel: string; ids: string[] }) => repo.salvarFamilia(responsavel, ids),
+    onSuccess: () => { setErro(null); void recarregar(); },
+    onError: (e) => setErro(mensagem(e)),
+  });
+  const f = q.data;
+  const responsavel = f?.responsavelId ?? pessoa.id;
+  const ids = f?.pessoas.map((x) => x.id) ?? [pessoa.id];
+  return (
+    <section className="flex flex-col gap-2" aria-label="Família">
+      <h3 className="text-[13px] font-semibold text-texto-2">Família</h3>
+      {f ? (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+          {f.pessoas.map((x) => (
+            <li key={x.id} className="flex min-h-11 flex-wrap items-center gap-2 rounded-md bg-superficie-2 px-3 py-1 text-[15px]">
+              <span className="flex-1">{x.nome}</span>
+              {x.id === responsavel ? <Selo tom="sucesso">Responsável</Selo> : podeEditar ? (
+                <>
+                  <Botao pequeno onClick={() => salvar.mutate({ responsavel: x.id, ids })}>Tornar responsável</Botao>
+                  <Botao pequeno onClick={() => salvar.mutate({ responsavel, ids: ids.filter((y) => y !== x.id) })}>Tirar</Botao>
+                </>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-[15px] text-texto-2">Sem família cadastrada.</p>}
+      {podeEditar ? <PessoaBusca rotulo="Juntar alguém" excluir={ids} aoEscolher={(x) => x && salvar.mutate({ responsavel, ids: [...ids, x.id] })} /> : null}
+      {erro ? <CaixaErro erro={new Error(erro)} /> : null}
+    </section>
   );
 }

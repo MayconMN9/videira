@@ -29,11 +29,11 @@ Na demonstração, entre como uma das pessoas de exemplo (membro, pastor, tesour
 
 ## O que o app já faz
 
-**Membro:** entrar pelo celular sem senha, com consentimento (LGPD); Início com o aviso que importa, próximo culto, versículo do dia e a célula; avisos com lido/não lido; Bíblia com livros, capítulos, tamanho de letra, fundo sépia e marcadores; célula com confirmação de presença e grupo no WhatsApp; encontrar uma célula (com ou sem conta); agenda; eventos com inscrição, Pix e ingresso em QR; contribuir por Pix com o nome e o CNPJ da igreja e a nota antigolpe; minhas contribuições; privacidade, cópia dos dados e exclusão da conta.
+**Membro:** entrar pelo celular sem senha, com consentimento (LGPD); Início com o aviso que importa, próximo culto, versículo do dia e a célula; avisos com lido/não lido; Bíblia com livros, capítulos, tamanho de letra, fundo sépia e marcadores; célula com confirmação de presença e grupo no WhatsApp; encontrar uma célula (com ou sem conta); agenda; eventos com inscrição, Pix e ingresso em QR; contribuir por Pix com o nome e o CNPJ da igreja e a nota antigolpe; dízimo da família (um valor só); minhas contribuições com recibo em PDF; privacidade, cópia dos dados e exclusão da conta.
 
-**Liderança (pelo papel de cada um):** resumo da tesouraria; aprovar ou recusar despesas (quem lança não aprova; acima de R$ 1.000,00 só pastor); pedir despesa com foto da nota; chamada da célula com faltas seguidas e visitantes; enviar aviso (urgente só pastor); check-in de eventos pela câmera ou pelo nome.
+**Liderança (pelo papel de cada um):** resumo da tesouraria; contas a pagar com lembrete de vencimento e marcar como paga; aprovar ou recusar despesas (quem lança não aprova; acima de R$ 1.000,00 só pastor); pedir despesa com foto da nota; chamada da célula com faltas seguidas e visitantes; enviar aviso (urgente só pastor); check-in de eventos pela câmera ou pelo nome.
 
-**Painel:** tudo da tesouraria (lançar, aprovar, estornar sem apagar, conciliar, notas), eventos com orçamento, inscritos, pagamentos e check-in, membros e papéis, relatórios em PDF e planilha para o contador, e avisos.
+**Painel:** tudo da tesouraria (lançar em aberto ou já paga, parcelar, contas de todo mês com reajuste, aprovar, estornar sem apagar, conciliar, notas), eventos com orçamento, inscritos, pagamentos e check-in, membros e papéis, relatórios em PDF e planilha para o contador, e avisos.
 
 Ainda falta para publicar (detalhes no guia): Bíblia completa (YouVersion), confirmação automática do Pix pelo provedor, SMS/WhatsApp do código, notificações push, editor de agenda e o envio às lojas.
 
@@ -45,6 +45,7 @@ Ainda falta para publicar (detalhes no guia): Bíblia completa (YouVersion), con
 | `bun run app:web` | App no navegador, em modo de desenvolvimento |
 | `bun run painel` | Painel em modo de desenvolvimento, em `:3000` |
 | `bun run servidor:preparar` e `bun run servidor` | Servidor de teste com o painel e o app web |
+| `bun run publicar:teste` | Gera a pasta `publicar/` (app em `/`, painel em `/painel/`) para hospedagem gratuita, só com dados de exemplo |
 | `bun run test` | Testes das regras, cálculos, Pix e Bíblia |
 | `bun run test:banco` | Testes das regras de acesso no Postgres (cada papel) |
 | `bun run typecheck` | Confere os tipos do app, do painel e dos dados |

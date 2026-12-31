@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { cuidaDePessoas, dataCurta, editaEventos, intervaloCurto, mesPorExtenso, plural, reais, reaisComSinal, reaisInteiros, veTesouraria } from "@videira/dados";
-import { ChevronRight, CircleCheck, FileText, HandCoins, ListChecks, Plus, UserPlus } from "lucide-react";
+import { CalendarClock, ChevronRight, CircleCheck, FileText, HandCoins, ListChecks, Plus, UserPlus } from "lucide-react";
 import { GraficoEntradasSaidas } from "@/componentes/Graficos";
 import { Botao, Cabecalho, Cartao, CaixaErro, Carregando, Kpi, Selo, Tabela, td, th } from "@/componentes/ui";
 import { useMesAtual, useRepo } from "@/lib/consultas";
@@ -123,6 +123,7 @@ function Pendencias({ dados, financas, pessoas }: { dados: NonNullable<Awaited<R
   const p = dados.pendencias;
   const itens = [
     financas && p.despesasParaAprovar.quantidade > 0 && { chave: "aprovar", Icone: ListChecks, titulo: plural(p.despesasParaAprovar.quantidade, "despesa para aprovar", "despesas para aprovar"), detalhe: `${reais(p.despesasParaAprovar.total)} no total`, link: { to: "/lancamentos", search: { situacao: "para_aprovar" } } },
+    financas && p.contasVencendo.quantidade > 0 && { chave: "contas", Icone: CalendarClock, titulo: plural(p.contasVencendo.quantidade, "conta vencendo", "contas vencendo"), detalhe: `${reais(p.contasVencendo.total)} em até 7 dias${p.contasVencendo.atrasadas ? ` · ${plural(p.contasVencendo.atrasadas, "atrasada", "atrasadas")}` : ""}`, link: { to: "/contas", search: {} } },
     pessoas && p.visitantesSemContato > 0 && { chave: "visitantes", Icone: UserPlus, titulo: plural(p.visitantesSemContato, "visitante sem contato", "visitantes sem contato"), detalhe: "Mande as boas-vindas pelo WhatsApp", link: { to: "/membros", search: { situacao: "visitante" } } },
     financas && p.semNota > 0 && { chave: "nota", Icone: FileText, titulo: plural(p.semNota, "lançamento sem nota", "lançamentos sem nota"), detalhe: "Anexe o recibo para fechar o mês", link: { to: "/lancamentos", search: { semNota: true } } },
     financas && p.pixParaConciliar > 0 && { chave: "pix", Icone: HandCoins, titulo: plural(p.pixParaConciliar, "Pix para conciliar", "Pix para conciliar"), detalhe: "Confira com o extrato do banco", link: { to: "/lancamentos", search: { situacao: "pago" } } },

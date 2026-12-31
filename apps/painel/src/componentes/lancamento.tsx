@@ -11,7 +11,7 @@ export function situacaoDe(l: Lancamento): { nome: string; tom: TomSelo } {
     case "para_aprovar":
       return { nome: "Para aprovar", tom: "atencao" };
     case "aprovado":
-      return { nome: l.tipo === "saida" ? "Aprovado · a pagar" : "Aprovado", tom: "info" };
+      return { nome: l.tipo === "saida" ? "Em aberto" : "Aprovado", tom: "info" };
     case "pago":
       return { nome: l.tipo === "entrada" ? "Recebido" : "Pago", tom: "neutro" };
     case "conciliado":

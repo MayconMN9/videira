@@ -1,6 +1,6 @@
 /** Início: o aviso que importa, o próximo culto, o versículo do dia, a célula e atalhos. E a lista de avisos. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Aviso, dataPorExtenso, podeAprovar, primeiroNome, quandoProximo, veTesouraria } from "@videira/dados";
+import { type Aviso, contasParaLembrar, dataISO, dataPorExtenso, prazoDaConta, podeAprovar, primeiroNome, quandoProximo, veTesouraria } from "@videira/dados";
 import { Stack, router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
@@ -17,11 +17,23 @@ function PendenciasDaLideranca() {
   const tesouraria = pessoa ? veTesouraria(pessoa) : false;
   const lider = Boolean(pessoa?.papeis.includes("lider_celula"));
   const despesas = useQuery({ queryKey: ["despesas-para-aprovar"], queryFn: () => repo.despesasParaAprovar(), enabled: tesouraria });
+  const contas = useQuery({ queryKey: ["contas-a-pagar"], queryFn: () => repo.contasAPagar(), enabled: tesouraria });
+  const hoje = dataISO(repo.agora());
+  const lembrar = contasParaLembrar(contas.data ?? [], hoje);
   if (!pessoa || (!tesouraria && !lider)) return null;
   const minhas = (despesas.data ?? []).filter((d) => podeAprovar(pessoa, d.lancamento).pode).length;
   return (
     <Secao titulo="Liderança">
       <Grupo>
+        {tesouraria && lembrar[0] ? (
+          <Linha
+            titulo={`${lembrar.length} ${lembrar.length === 1 ? "conta vencendo" : "contas vencendo"}`}
+            subtitulo={`${lembrar[0].descricao}: ${prazoDaConta(lembrar[0], hoje).texto.toLowerCase()}`}
+            inicio={<IconeLinha ios="calendar.badge.clock" android="event_upcoming" tom="azul" />}
+            contador={lembrar.length}
+            onPress={() => router.push("/voce/contas")}
+          />
+        ) : null}
         {tesouraria ? (
           <Linha
             titulo="Despesas para aprovar"

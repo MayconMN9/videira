@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
+import { dividirParcelas, porExtenso,
   CODIGO_DEMO, HOJE_DEMO, MES_DEMO, RepositorioDemo, crc16, criarExemplo, dataPorExtenso, diaEHora, doMes, hora, iniciais, intervalo,
   lerPix, lerReais, mascararReais, mascararTelefone, normalizarTelefone, pixCopiaECola, pixValido, podeAprovar, quando, reais,
   reaisComSinal, saldos, telefone, telefoneMascarado, totais, LIVROS, capituloVizinho, lerReferencia, referenciaHumana, tituloDoCapitulo,
@@ -110,6 +110,71 @@ describe("regras", () => {
   });
   test("abaixo, a tesouraria aprova o que outra pessoa lançou", () => {
     expect(podeAprovar(ana, { ...cadeiras, criadoPorId: "p-thiago", valor: 28_000 }).pode).toBe(true);
+  });
+});
+
+describe("contas, família e recibo", () => {
+  const conta = { tipo: "saida" as const, valor: 0, data: "2026-11-30", descricao: "Teste", contaId: "conta-banco", categoriaId: "cat-manutencao", centroId: "cc-templo" };
+
+  test("parcelas somam o total e respeitam o fim do mês", () => {
+    const p = dividirParcelas(100_000, 3, "2026-12-31");
+    expect(p.map((x) => x.valor)).toEqual([33_334, 33_333, 33_333]);
+    expect(p.map((x) => x.vencimento)).toEqual(["2026-12-31", "2027-01-31", "2027-02-28"]);
+  });
+
+  test("parcelar não escapa do pastor; uma aprovação vale para todas; pagar desconta do saldo", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-ana" });
+    const [primeira] = await repo.lancarParcelado({ ...conta, valor: 120_000, data: "2026-11-18" }, 3);
+    const id = primeira?.id ?? "";
+    expect(repo.marcarPaga(id, { data: "2026-11-18" })).rejects.toThrow(/espera aprovação/);
+    await repo.entrarComo("p-marcos");
+    const pendente = (await repo.despesasParaAprovar()).filter((d) => d.lancamento.serieId);
+    expect(pendente.map((d) => d.lancamento.valor)).toEqual([120_000]);
+    await repo.aprovar(id);
+    await repo.entrarComo("p-ana");
+    expect((await repo.contasAPagar()).filter((l) => l.serieId && l.situacao === "aprovado").length).toBe(3);
+    const banco = async () => (await repo.resumoTesouraria(MES_DEMO)).saldos.find((s) => s.conta.id === "conta-banco")?.saldo ?? 0;
+    const antes = await banco();
+    await repo.marcarPaga(id, { data: "2026-11-18" });
+    expect(await banco()).toBe(antes - 40_000);
+    await repo.reabrirConta(id);
+    expect(await banco()).toBe(antes);
+  });
+
+  test("aluguel vem todo mês; o aumento não mexe no que passou", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-ana" });
+    const aluguel = async () => (await repo.contasAPagar()).filter((l) => l.contaFixaId === "cf-aluguel");
+    expect((await aluguel()).map((l) => l.data)).toEqual(["2026-11-20", "2026-12-20"]);
+    await repo.reajustarContaFixa("cf-aluguel", 520_000, "2026-12-01");
+    expect((await aluguel()).map((l) => [l.valor, l.situacao])).toEqual([[480_000, "aprovado"], [520_000, "para_aprovar"]]);
+    await repo.encerrarContaFixa("cf-aluguel", "2026-11-30");
+    expect((await aluguel()).length).toBe(1);
+  });
+
+  test("dízimo da família: um valor só, com recibo para quem fez e para o familiar", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-rafael" });
+    const { lancamento: l } = await repo.contribuir({ categoria: "dizimo", valor: 5_000, emFamilia: true });
+    expect(repo.recibo(l.id)).rejects.toThrow(/confirmado/);
+    await repo.simularPixPago(l.id);
+    await repo.entrarComo("p-anaclara");
+    expect((await repo.minhasContribuicoes(2026)).map((x) => x.valor)).toEqual([5_000]);
+    const r = await repo.recibo(l.id);
+    expect([r.contribuinte, r.familiares, r.valor, r.extenso]).toEqual(["Rafael Souza", ["Ana Clara Souza"], 5_000, "cinquenta reais"]);
+    await repo.entrarComo("p-carla");
+    expect(repo.recibo(l.id)).rejects.toThrow(/não encontrada/);
+  });
+
+  test("todo dízimo lançado tem uma pessoa", async () => {
+    const repo = new RepositorioDemo({ pessoaInicial: "p-ana" });
+    const d = { tipo: "entrada" as const, valor: 5_000, data: "2026-11-18", descricao: "Dízimo", categoriaId: "cat-dizimos", contaId: "conta-caixa" };
+    expect(repo.salvarLancamento(null, d)).rejects.toThrow(/Todo dízimo/);
+    expect((await repo.salvarLancamento(null, { ...d, contribuinteId: "p-rafael" })).contribuinteId).toBe("p-rafael");
+  });
+
+  test("valor por extenso", () => {
+    expect([100, 101, 125_050, 110_000, 200_100, 10_000, 100_000_000].map(porExtenso)).toEqual([
+      "um real", "um real e um centavo", "mil duzentos e cinquenta reais e cinquenta centavos", "mil e cem reais", "dois mil e um reais", "cem reais", "um milhão de reais",
+    ]);
   });
 });
 

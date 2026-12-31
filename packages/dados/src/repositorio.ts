@@ -4,11 +4,12 @@
  * - supabase.ts: o banco de verdade, com as regras conferidas no servidor.
  */
 import type {
-  Aviso, Autorizacao, CapituloBiblia, Categoria, Celula, CentroCusto, Centavos, Consentimento, Conta, DataISO,
-  Encontro, Evento, Finalidade, FormaPagamento, Id, Igreja, Inscricao, ItemAgenda, ItemChamada, Lancamento, Marcador,
+  Aviso, Autorizacao, CapituloBiblia, Categoria, Celula, CentroCusto, Centavos, Consentimento, Conta, ContaFixa, DataISO,
+  Encontro, Evento, Familia, Finalidade, FormaPagamento, Id, Igreja, Inscricao, ItemAgenda, ItemChamada, Lancamento, Marcador,
   MomentoISO, Orcamento, Papel, Pessoa, Preferencias, PublicoAviso, RegistroHistorico, Sessao, SituacaoEvento,
   SituacaoPessoa, TipoAviso, TipoLancamento, Versiculo,
 } from "./tipos";
+import type { Recibo } from "./contas";
 
 export type Canal = "whatsapp" | "sms";
 
@@ -27,6 +28,8 @@ export interface NovaContribuicao {
   categoria: "dizimo" | "oferta" | "campanha";
   valor: Centavos;
   campanha?: string;
+  /** Dízimo em nome da família: um valor só para todos. */
+  emFamilia?: boolean;
 }
 
 export interface Contribuicao {
@@ -66,6 +69,11 @@ export interface DadosLancamento {
   contaDestinoId?: Id | null;
   forma?: FormaPagamento | null;
   eventoId?: Id | null;
+  /** Saída já paga: o dia do pagamento. Sem isso, fica em aberto até alguém marcar como paga. */
+  pagoEm?: DataISO | null;
+  /** Quem deu o dízimo ou a oferta. No dízimo é obrigatório. */
+  contribuinteId?: Id | null;
+  emFamilia?: boolean;
 }
 
 export interface PedidoDespesa {
@@ -118,7 +126,7 @@ export interface VisaoGeral {
   financeiro: { entradas: Centavos; saidas: Centavos; resultado: Centavos };
   visitantes: { novos: number; semContato: number };
   serie: { mes: string; entradas: Centavos; saidas: Centavos }[];
-  pendencias: { despesasParaAprovar: { quantidade: number; total: Centavos }; visitantesSemContato: number; semNota: number; pixParaConciliar: number };
+  pendencias: { despesasParaAprovar: { quantidade: number; total: Centavos }; visitantesSemContato: number; semNota: number; pixParaConciliar: number; contasVencendo: { quantidade: number; total: Centavos; atrasadas: number } };
   proximosEventos: ResumoEvento[];
   ultimosLancamentos: Lancamento[];
 }
@@ -256,6 +264,12 @@ export interface Repositorio {
   contribuicao(id: Id): Promise<Contribuicao>;
   /** Só na demonstração: faz de conta que o banco confirmou o Pix. */
   simularPixPago?(lancamentoId: Id): Promise<void>;
+  /** Recibo do que chegou na conta. Quem está no dízimo da família também abre. */
+  recibo(lancamentoId: Id): Promise<Recibo>;
+  /** A própria família; a liderança pode ver a de outra pessoa. */
+  familia(pessoaId?: Id): Promise<Familia | null>;
+  /** Secretaria: quem é o responsável e quem faz parte. Lista vazia desfaz a família. */
+  salvarFamilia(responsavelId: Id, pessoas: Id[]): Promise<void>;
   minhasContribuicoes(ano: number): Promise<Lancamento[]>;
 
   eventos(): Promise<Evento[]>;
@@ -298,6 +312,18 @@ export interface Repositorio {
   lancamentos(filtro: FiltroLancamentos): Promise<Pagina<Lancamento>>;
   lancamento(id: Id): Promise<{ lancamento: Lancamento; historico: RegistroHistorico[] }>;
   salvarLancamento(id: Id | null, dados: DadosLancamento): Promise<Lancamento>;
+  /** Contas em aberto, com as mensais do mês atual e do próximo já lançadas. */
+  contasAPagar(): Promise<Lancamento[]>;
+  marcarPaga(id: Id, dados: { data: DataISO; contaId?: Id | null }): Promise<void>;
+  /** Volta para em aberto, se ainda não foi conferida com o extrato. */
+  reabrirConta(id: Id): Promise<void>;
+  /** "valor" é o total e "data" é o primeiro vencimento. */
+  lancarParcelado(dados: DadosLancamento, parcelas: number): Promise<Lancamento[]>;
+  contasFixas(): Promise<ContaFixa[]>;
+  /** "data" é o primeiro vencimento; o dia dela vale para todos os meses. */
+  criarContaFixa(dados: DadosLancamento): Promise<void>;
+  reajustarContaFixa(id: Id, valor: Centavos, aPartir: DataISO): Promise<void>;
+  encerrarContaFixa(id: Id, ultimoDia: DataISO): Promise<void>;
   estornar(id: Id, motivo: string): Promise<Lancamento>;
   conciliar(id: Id): Promise<void>;
   anexarComprovante(id: Id, arquivo: { nome: string; tipo: string; dados: Blob | ArrayBuffer | string }): Promise<void>;

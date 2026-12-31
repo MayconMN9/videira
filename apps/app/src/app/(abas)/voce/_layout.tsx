@@ -9,6 +9,8 @@ export default function LayoutVoce() {
       <Stack.Screen name="contribuicoes" options={{ title: "Minhas contribuições" }} />
       <Stack.Screen name="privacidade" options={{ title: "Privacidade e dados" }} />
       <Stack.Screen name="tesouraria" options={{ title: "Tesouraria" }} />
+      <Stack.Screen name="contas" options={{ title: "Contas a pagar" }} />
+      <Stack.Screen name="recibo/[id]" options={{ title: "Recibo" }} />
       <Stack.Screen name="aprovar" options={{ title: "Aprovar despesas" }} />
       <Stack.Screen name="despesa" options={{ title: "Pedir uma despesa" }} />
       <Stack.Screen name="chamada" options={{ title: "Chamada da célula" }} />

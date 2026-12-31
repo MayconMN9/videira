@@ -7,6 +7,7 @@ import { agrupar, doMes, paraAprovar, pixParaConciliar, saldos, semNota, serieMe
 import { AGORA_DEMO, HOJE_DEMO, PESSOAS_DE_EXEMPLO, TRECHOS_BIBLIA, criarExemplo, type Base, type EncontroBase } from "./exemplo";
 import { contem, dataISO, diasEntre, idade, momento, normalizarTelefone, somarDias, somarMeses } from "./formato";
 import { abrirReferencia, tituloDoCapitulo } from "./biblia";
+import { contasParaLembrar, diaNoMes, dividirParcelas, emAberto, montarRecibo, prazoDaConta, temRecibo, valorNaData, vencimentoDe } from "./contas";
 import { gerarTxid, pixCopiaECola } from "./pix";
 import {
   cuidaDePessoas, editaEventos, fazCheckIn, lancaNaTesouraria, pedeDespesa, podeAprovar, podeEditarLancamento,
@@ -19,6 +20,7 @@ import type {
   ResumoTesouraria, VisaoGeral,
 } from "./repositorio";
 import type {
+  DataISO,
   Aviso, CapituloBiblia, Celula, Consentimento, Encontro, Evento, Id, Inscricao, ItemAgenda, ItemChamada, Lancamento, Marcador,
   Pessoa, Preferencias, PublicoAviso, Sessao, SituacaoEvento, Versiculo,
 } from "./tipos";
@@ -84,7 +86,7 @@ export class RepositorioDemo implements Repositorio {
       const salvo = await this.armazenamento.carregar();
       if (!salvo) return;
       const dados = JSON.parse(salvo) as { base: Base; pessoaId: Id | null; versao: number };
-      if (dados.versao === 1) {
+      if (dados.versao === 2) {
         this.base = dados.base;
         this.pessoaId = dados.pessoaId;
       }
@@ -95,7 +97,7 @@ export class RepositorioDemo implements Repositorio {
 
   private gravar() {
     if (!this.armazenamento) return;
-    void this.armazenamento.salvar(JSON.stringify({ versao: 1, base: this.base, pessoaId: this.pessoaId }));
+    void this.armazenamento.salvar(JSON.stringify({ versao: 2, base: this.base, pessoaId: this.pessoaId }));
   }
 
   /** Volta tudo aos dados de exemplo. */
@@ -354,7 +356,7 @@ export class RepositorioDemo implements Repositorio {
     };
   }
 
-  async contribuir({ categoria, valor, campanha }: NovaContribuicao): Promise<Contribuicao> {
+  async contribuir({ categoria, valor, campanha, emFamilia }: NovaContribuicao): Promise<Contribuicao> {
     await this.pronto();
     const p = this.eu();
     if (!Number.isInteger(valor) || valor < 100) throw new ErroDeRegra("O valor mínimo é R$ 1,00.");
@@ -367,6 +369,7 @@ export class RepositorioDemo implements Repositorio {
       situacao: "aguardando_pagamento", forma: "pix", comprovante: null, contribuinteId: p.id, eventoId: null, reembolsarParaId: null,
       estornoDeId: null, estornadoEm: null, criadoPorId: p.id, criadoEm: agora, aprovadoPorId: null, aprovadoEm: null,
       recusaMotivo: null, txid: gerarTxid(), rubrica: null,
+      ...this.dadosDaFamilia(p, categoria === "dizimo" && emFamilia),
     };
     this.base.lancamentos.push(l);
     this.base.historico[l.id] = [{ em: agora, autor: p.nome, acao: "gerou o Pix pelo app" }];
@@ -377,7 +380,7 @@ export class RepositorioDemo implements Repositorio {
   async contribuicao(id: Id) {
     await this.pronto();
     const p = this.eu();
-    const l = this.base.lancamentos.find((x) => x.id === id && (x.contribuinteId === p.id || veTesouraria(p)));
+    const l = this.base.lancamentos.find((x) => x.id === id && (x.contribuinteId === p.id || x.familiaIds?.includes(p.id) || veTesouraria(p)));
     if (!l) throw new ErroDeRegra("Contribuição não encontrada.");
     return this.comoContribuicao(l);
   }
@@ -396,8 +399,52 @@ export class RepositorioDemo implements Repositorio {
     await this.pronto();
     const p = this.eu();
     return this.base.lancamentos
-      .filter((l) => l.contribuinteId === p.id && l.data.startsWith(String(ano)) && l.situacao !== "cancelado")
+      .filter((l) => (l.contribuinteId === p.id || (l.familiaIds?.includes(p.id) && l.situacao !== "aguardando_pagamento")) && !l.estornoDeId && l.data.startsWith(String(ano)) && l.situacao !== "cancelado")
       .sort((a, b) => b.data.localeCompare(a.data) || b.criadoEm.localeCompare(a.criadoEm));
+  }
+
+  // ------------------------------------------------------------ família e recibo
+
+  /** Quem está na família na hora da contribuição fica gravado: mudar a família depois não mexe no passado. */
+  private dadosDaFamilia(p: Pessoa, emFamilia: boolean | undefined): Pick<Lancamento, "emFamilia" | "familiaIds" | "familiares"> {
+    if (!emFamilia) return { emFamilia: false, familiaIds: null, familiares: null };
+    const outros = p.familiaId ? this.base.pessoas.filter((x) => x.familiaId === p.familiaId && x.id !== p.id) : [];
+    if (!outros.length) throw new ErroDeRegra("A família ainda não está cadastrada. A secretaria faz isso na ficha da pessoa.");
+    return { emFamilia: true, familiaIds: outros.map((x) => x.id), familiares: outros.map((x) => x.nome) };
+  }
+
+  async recibo(lancamentoId: Id) {
+    const { lancamento: l } = await this.contribuicao(lancamentoId);
+    if (!temRecibo(l)) throw new ErroDeRegra("O recibo sai quando o pagamento é confirmado.");
+    return montarRecibo(l, this.nome(l.contribuinteId), this.base.igreja);
+  }
+
+  async familia(pessoaId?: Id) {
+    await this.pronto();
+    const eu = this.eu();
+    if (pessoaId && pessoaId !== eu.id) this.exigir(cuidaDePessoas(eu) || veTesouraria(eu), "Só a liderança vê a família de outra pessoa.");
+    const p = this.base.pessoas.find((x) => x.id === (pessoaId ?? eu.id));
+    const f = p?.familiaId ? this.base.familias.find((x) => x.id === p.familiaId) : undefined;
+    if (!f) return null;
+    return { ...f, pessoas: this.base.pessoas.filter((x) => x.familiaId === f.id).map((x) => ({ id: x.id, nome: x.nome })) };
+  }
+
+  async salvarFamilia(responsavelId: Id, pessoas: Id[]) {
+    await this.pronto();
+    this.exigir(cuidaDePessoas(this.eu()), "Só a secretaria e os pastores mudam a família.");
+    const responsavel = this.base.pessoas.find((x) => x.id === responsavelId);
+    if (!responsavel) throw new ErroDeRegra("Pessoa não encontrada.");
+    const id = responsavel.familiaId ?? this.id("fam");
+    const outros = [...new Set(pessoas)].filter((x) => x !== responsavelId);
+    const ocupado = this.base.pessoas.find((x) => outros.includes(x.id) && x.familiaId && x.familiaId !== id);
+    if (ocupado) throw new ErroDeRegra(`${ocupado.nome} já está em outra família.`);
+    for (const x of this.base.pessoas) if (x.familiaId === id) x.familiaId = null;
+    this.base.familias = this.base.familias.filter((f) => f.id !== id);
+    if (outros.length) {
+      this.base.familias.push({ id, responsavelId });
+      for (const x of this.base.pessoas) if (x.id === responsavelId || outros.includes(x.id)) x.familiaId = id;
+    }
+    this.gravar();
   }
 
   // ------------------------------------------------------------ eventos (membro)
@@ -651,10 +698,22 @@ export class RepositorioDemo implements Repositorio {
     if (!l) throw new ErroDeRegra("Lançamento não encontrado.");
     const d = podeAprovar(p, l);
     if (!d.pode) throw new ErroDeRegra(d.motivo ?? "Não é possível aprovar.");
-    l.situacao = "aprovado";
-    l.aprovadoPorId = p.id;
-    l.aprovadoEm = this.carimbo();
-    this.registrar(l.id, precisaDoPastor(l.valor) ? "aprovou (acima de R$ 1.000,00)" : "aprovou");
+    // As parcelas valem juntas: dividir a compra não escapa do limite do pastor.
+    const total = l.serieId ? this.base.lancamentos.filter((x) => x.serieId === l.serieId).reduce((s, x) => s + x.valor, 0) : l.valor;
+    const junto = podeAprovar(p, { ...l, valor: total });
+    if (!junto.pode) throw new ErroDeRegra(junto.motivo ?? "Não é possível aprovar.");
+    for (const x of this.base.lancamentos) {
+      const mesmaSerie = Boolean(l.serieId) && x.serieId === l.serieId;
+      const mesmaConta = Boolean(l.contaFixaId) && x.contaFixaId === l.contaFixaId && x.valor <= l.valor;
+      if (x.situacao !== "para_aprovar" || !(x.id === l.id || mesmaSerie || mesmaConta)) continue;
+      x.situacao = x.pagoEm ? "pago" : "aprovado";
+      if (x.pagoEm) x.data = x.pagoEm;
+      x.aprovadoPorId = p.id;
+      x.aprovadoEm = this.carimbo();
+      this.registrar(x.id, precisaDoPastor(total) ? "aprovou (acima de R$ 1.000,00)" : "aprovou");
+    }
+    const fixa = this.base.contasFixas.find((c) => c.id === l.contaFixaId);
+    if (fixa) Object.assign(fixa, { valorAprovado: l.valor, aprovadoPorId: p.id });
     this.gravar();
   }
 
@@ -666,9 +725,23 @@ export class RepositorioDemo implements Repositorio {
     const d = podeAprovar(p, l);
     if (!d.pode) throw new ErroDeRegra(d.motivo ?? "Não é possível recusar.");
     if (!motivo.trim()) throw new ErroDeRegra("Diga o motivo, para quem pediu entender.");
-    l.situacao = "recusado";
-    l.recusaMotivo = motivo.trim();
-    this.registrar(l.id, `recusou: ${motivo.trim()}`);
+    const fixa = this.base.contasFixas.find((c) => c.id === l.contaFixaId);
+    const juntos = this.base.lancamentos.filter((x) => x.situacao === "para_aprovar" && (x.id === l.id || (l.serieId && x.serieId === l.serieId) || (fixa && x.contaFixaId === fixa.id)));
+    if (fixa && fixa.valorAprovado !== null) {
+      // Recusou só o reajuste: a conta continua, com o valor que já estava aprovado.
+      const teto = fixa.valorAprovado;
+      fixa.valores = fixa.valores.filter((v) => v.valor <= teto);
+      for (const x of juntos) {
+        Object.assign(x, { valor: valorNaData(fixa, vencimentoDe(x)), situacao: "aprovado", aprovadoPorId: fixa.aprovadoPorId });
+        this.registrar(x.id, `recusou o reajuste: ${motivo.trim()}`);
+      }
+    } else {
+      if (fixa) fixa.fim = HOJE_DEMO < fixa.inicio ? fixa.inicio : HOJE_DEMO;
+      for (const x of juntos) {
+        Object.assign(x, { situacao: "recusado", recusaMotivo: motivo.trim() });
+        this.registrar(x.id, `recusou: ${motivo.trim()}`);
+      }
+    }
     this.gravar();
   }
 
@@ -847,6 +920,7 @@ export class RepositorioDemo implements Repositorio {
       pendencias: {
         despesasParaAprovar: { quantidade: pendentes.length, total: pendentes.reduce((s, l) => s + l.valor, 0) },
         visitantesSemContato: visitantes.filter((x) => !x.contatadoEm).length,
+        contasVencendo: this.contasVencendo(),
         semNota: semNota(doMes(ls, mes)).length,
         pixParaConciliar: pixParaConciliar(ls).length,
       },
@@ -888,13 +962,18 @@ export class RepositorioDemo implements Repositorio {
     const p = this.eu();
     if (!Number.isInteger(d.valor) || d.valor <= 0) throw new ErroDeRegra("Informe um valor maior que zero.");
     if (!d.descricao.trim()) throw new ErroDeRegra("Escreva a descrição.");
+    if (d.pagoEm && d.pagoEm > HOJE_DEMO) throw new ErroDeRegra("O pagamento não pode ter data futura.");
+    if (d.pagoEm && !d.contaId) throw new ErroDeRegra("Escolha de qual conta saiu o dinheiro.");
+    const deQuem = d.tipo === "entrada" && d.contribuinteId ? this.base.pessoas.find((x) => x.id === d.contribuinteId) : undefined;
+    if (!id && d.tipo === "entrada" && !deQuem && this.base.categorias.find((c) => c.id === d.categoriaId)?.chave === "dizimos") throw new ErroDeRegra("Todo dízimo tem uma pessoa ou uma família. Escolha quem deu.");
     if (d.tipo === "transferencia" && (!d.contaId || !d.contaDestinoId || d.contaId === d.contaDestinoId)) throw new ErroDeRegra("Escolha duas contas diferentes.");
     if (id) {
       const l = this.base.lancamentos.find((x) => x.id === id);
       if (!l) throw new ErroDeRegra("Lançamento não encontrado.");
       const dec = podeEditarLancamento(p, l);
       if (!dec.pode) throw new ErroDeRegra(dec.motivo ?? "Não é possível editar.");
-      Object.assign(l, { ...d, descricao: d.descricao.trim(), detalhe: d.detalhe ?? null });
+      const { contribuinteId: _c, emFamilia: _f, ...campos } = d;
+      Object.assign(l, { ...campos, descricao: d.descricao.trim(), detalhe: d.detalhe ?? null, vencimento: d.tipo === "saida" ? d.data : null, pagoEm: d.tipo === "saida" ? (d.pagoEm ?? null) : null });
       this.registrar(l.id, "editou");
       this.gravar();
       return l;
@@ -905,14 +984,157 @@ export class RepositorioDemo implements Repositorio {
       id: this.id("l"), igrejaId: this.base.igreja.id, tipo: d.tipo, valor: d.valor, data: d.data, descricao: d.descricao.trim(),
       detalhe: d.detalhe ?? null, categoriaId: d.categoriaId ?? null, centroId: d.centroId ?? null, contaId: d.contaId ?? null,
       contaDestinoId: d.contaDestinoId ?? null, situacao: d.tipo === "saida" ? "para_aprovar" : "pago", forma: d.forma ?? null,
-      comprovante: null, contribuinteId: null, eventoId: d.eventoId ?? null, reembolsarParaId: null, estornoDeId: null, estornadoEm: null,
+      comprovante: null, contribuinteId: deQuem?.id ?? null, eventoId: d.eventoId ?? null, reembolsarParaId: null, estornoDeId: null, estornadoEm: null,
       criadoPorId: p.id, criadoEm: agora, aprovadoPorId: null, aprovadoEm: null, recusaMotivo: null, txid: null, rubrica: null,
+      vencimento: d.tipo === "saida" ? d.data : null, pagoEm: d.tipo === "saida" ? (d.pagoEm ?? null) : null,
+      ...(deQuem ? this.dadosDaFamilia(deQuem, d.emFamilia) : {}),
     };
     this.base.lancamentos.push(l);
     this.base.historico[l.id] = [{ em: agora, autor: p.nome, acao: "criou" }];
     if (l.situacao === "para_aprovar") this.base.historico[l.id]?.push({ em: agora, autor: "Sistema", acao: "pedido de aprovação enviado" });
     this.gravar();
     return l;
+  }
+
+  // ------------------------------------------------------------ contas a pagar
+
+  private contasVencendo() {
+    this.gerarContasDoMes();
+    const lista = contasParaLembrar(this.base.lancamentos, HOJE_DEMO);
+    return { quantidade: lista.length, total: lista.reduce((s, l) => s + l.valor, 0), atrasadas: lista.filter((l) => prazoDaConta(l, HOJE_DEMO).prazo === "atrasada").length };
+  }
+
+  private novaConta(d: DadosLancamento, extra: Partial<Lancamento>, acao: string, autorId: Id, autor: string) {
+    const agora = this.carimbo();
+    const l: Lancamento = {
+      id: this.id("l"), igrejaId: this.base.igreja.id, tipo: "saida", valor: d.valor, data: d.data, descricao: d.descricao.trim(), detalhe: d.detalhe?.trim() || null,
+      categoriaId: d.categoriaId ?? null, centroId: d.centroId ?? null, contaId: d.contaId ?? null, contaDestinoId: null, situacao: "para_aprovar", forma: d.forma ?? null,
+      comprovante: null, contribuinteId: null, eventoId: d.eventoId ?? null, reembolsarParaId: null, estornoDeId: null, estornadoEm: null, criadoPorId: autorId, criadoEm: agora,
+      aprovadoPorId: null, aprovadoEm: null, recusaMotivo: null, txid: null, rubrica: null, vencimento: d.data, pagoEm: null, ...extra,
+    };
+    this.base.lancamentos.push(l);
+    this.base.historico[l.id] = [{ em: agora, autor, acao }];
+    return l;
+  }
+
+  /** Lança as contas mensais deste mês e do próximo. Rodar de novo não repete. */
+  private gerarContasDoMes() {
+    for (const c of this.base.contasFixas) {
+      for (let mes = c.inicio.slice(0, 7); mes <= somarMeses(HOJE_DEMO.slice(0, 7), 1); mes = somarMeses(mes, 1)) {
+        const data = diaNoMes(mes, c.dia);
+        if (data < c.inicio || (c.fim && data > c.fim) || this.base.lancamentos.some((l) => l.contaFixaId === c.id && l.competencia === mes)) continue;
+        const valor = valorNaData(c, data);
+        const aprovada = c.valorAprovado !== null && valor <= c.valorAprovado;
+        this.novaConta(
+          { tipo: "saida", valor, data, descricao: c.descricao, detalhe: c.detalhe, categoriaId: c.categoriaId, centroId: c.centroId, contaId: c.contaId, forma: c.forma },
+          { contaFixaId: c.id, competencia: mes, situacao: aprovada ? "aprovado" : "para_aprovar", aprovadoPorId: aprovada ? c.aprovadoPorId : null },
+          "lançou a conta do mês", c.criadoPorId ?? "", "Sistema",
+        );
+      }
+    }
+  }
+
+  private conferirConta(d: DadosLancamento) {
+    this.exigir(lancaNaTesouraria(this.eu()), "Só a tesouraria faz lançamentos.");
+    if (!Number.isInteger(d.valor) || d.valor <= 0) throw new ErroDeRegra("Informe um valor maior que zero.");
+    if (!d.descricao.trim()) throw new ErroDeRegra("Escreva a descrição.");
+  }
+
+  async contasAPagar() {
+    await this.pronto();
+    this.exigir(veTesouraria(this.eu()), "As contas são da tesouraria e dos pastores.");
+    this.gerarContasDoMes();
+    this.gravar();
+    return this.base.lancamentos.filter(emAberto).sort((a, b) => vencimentoDe(a).localeCompare(vencimentoDe(b)) || a.descricao.localeCompare(b.descricao));
+  }
+
+  async marcarPaga(id: Id, { data, contaId }: { data: DataISO; contaId?: Id | null }) {
+    await this.pronto();
+    this.exigir(lancaNaTesouraria(this.eu()), "Só a tesouraria marca como paga.");
+    const l = this.base.lancamentos.find((x) => x.id === id);
+    if (!l || !emAberto(l)) throw new ErroDeRegra("Esta conta não está em aberto.");
+    if (l.situacao === "para_aprovar") throw new ErroDeRegra("Esta despesa ainda espera aprovação.");
+    if (data > HOJE_DEMO) throw new ErroDeRegra("O pagamento não pode ter data futura.");
+    const conta = contaId ?? l.contaId;
+    if (!conta) throw new ErroDeRegra("Escolha de qual conta saiu o dinheiro.");
+    Object.assign(l, { vencimento: vencimentoDe(l), situacao: "pago", pagoEm: data, data, contaId: conta });
+    this.registrar(id, "marcou como paga");
+    this.gravar();
+  }
+
+  async reabrirConta(id: Id) {
+    await this.pronto();
+    this.exigir(lancaNaTesouraria(this.eu()), "Só a tesouraria volta uma conta para em aberto.");
+    const l = this.base.lancamentos.find((x) => x.id === id);
+    if (!l || l.tipo !== "saida" || l.situacao !== "pago" || l.estornoDeId || l.estornadoEm) throw new ErroDeRegra("Só volta para em aberto a conta paga que ainda não foi conferida.");
+    Object.assign(l, { situacao: "aprovado", pagoEm: null, data: vencimentoDe(l) });
+    this.registrar(id, "voltou para em aberto");
+    this.gravar();
+  }
+
+  async lancarParcelado(d: DadosLancamento, parcelas: number) {
+    await this.pronto();
+    this.conferirConta(d);
+    if (!Number.isInteger(parcelas) || parcelas < 2 || parcelas > 60) throw new ErroDeRegra("Escolha de 2 a 60 parcelas.");
+    if (d.valor < parcelas) throw new ErroDeRegra("O valor é pequeno demais para tantas parcelas.");
+    const p = this.eu();
+    const serieId = this.id("serie");
+    const novas = dividirParcelas(d.valor, parcelas, d.data).map((x) =>
+      this.novaConta({ ...d, valor: x.valor, data: x.vencimento }, { serieId, parcela: x.parcela, totalParcelas: parcelas }, "lançou e pediu aprovação", p.id, p.nome));
+    this.gravar();
+    return novas;
+  }
+
+  async contasFixas() {
+    await this.pronto();
+    this.exigir(veTesouraria(this.eu()), "As contas são da tesouraria e dos pastores.");
+    return this.base.contasFixas.filter((c) => !c.fim || c.fim >= HOJE_DEMO);
+  }
+
+  async criarContaFixa(d: DadosLancamento) {
+    await this.pronto();
+    this.conferirConta(d);
+    if (d.data < somarDias(HOJE_DEMO, -31)) throw new ErroDeRegra("O primeiro vencimento pode ser no máximo um mês atrás.");
+    this.base.contasFixas.push({
+      id: this.id("cf"), descricao: d.descricao.trim(), detalhe: d.detalhe?.trim() || null, dia: Number(d.data.slice(8)), inicio: d.data, fim: null, categoriaId: d.categoriaId ?? null,
+      centroId: d.centroId ?? null, contaId: d.contaId ?? null, forma: d.forma ?? null, valores: [{ aPartir: d.data, valor: d.valor }], valorAprovado: null, aprovadoPorId: null, criadoPorId: this.eu().id,
+    });
+    this.gerarContasDoMes();
+    this.gravar();
+  }
+
+  async reajustarContaFixa(id: Id, valor: number, aPartir: DataISO) {
+    await this.pronto();
+    this.exigir(lancaNaTesouraria(this.eu()), "Só a tesouraria reajusta uma conta.");
+    const c = this.base.contasFixas.find((x) => x.id === id);
+    if (!c) throw new ErroDeRegra("Conta não encontrada.");
+    if (!Number.isInteger(valor) || valor <= 0) throw new ErroDeRegra("Informe o novo valor.");
+    if (aPartir < c.inicio) throw new ErroDeRegra("O reajuste não pode começar antes da primeira conta.");
+    this.gerarContasDoMes();
+    c.valores = [...c.valores.filter((v) => v.aPartir < aPartir), { aPartir, valor }];
+    c.criadoPorId = this.eu().id;
+    const aprovada = c.valorAprovado !== null && valor <= c.valorAprovado;
+    // Só muda o que vence desse dia em diante e ainda não foi pago. O que passou fica como estava.
+    for (const l of this.base.lancamentos) {
+      if (l.contaFixaId !== id || !emAberto(l) || vencimentoDe(l) < aPartir) continue;
+      Object.assign(l, { valor, situacao: aprovada ? "aprovado" : "para_aprovar", criadoPorId: this.eu().id, aprovadoPorId: aprovada ? c.aprovadoPorId : null, aprovadoEm: aprovada ? l.aprovadoEm : null });
+      this.registrar(l.id, "reajustou o valor");
+    }
+    this.gravar();
+  }
+
+  async encerrarContaFixa(id: Id, ultimoDia: DataISO) {
+    await this.pronto();
+    this.exigir(lancaNaTesouraria(this.eu()), "Só a tesouraria encerra uma conta.");
+    const c = this.base.contasFixas.find((x) => x.id === id);
+    if (!c) throw new ErroDeRegra("Conta não encontrada.");
+    c.fim = ultimoDia;
+    for (const l of this.base.lancamentos) {
+      if (l.contaFixaId !== id || !emAberto(l) || vencimentoDe(l) <= ultimoDia) continue;
+      l.situacao = "cancelado";
+      this.registrar(l.id, "cancelou: a conta mensal foi encerrada");
+    }
+    this.gravar();
   }
 
   async estornar(id: Id, motivo: string) {
@@ -929,7 +1151,7 @@ export class RepositorioDemo implements Repositorio {
       contaId: original.tipo === "transferencia" ? original.contaDestinoId : original.contaId,
       contaDestinoId: original.tipo === "transferencia" ? original.contaId : null,
       data: HOJE_DEMO, descricao: `Estorno: ${original.descricao}`, detalhe: motivo.trim(), situacao: "conciliado", comprovante: null,
-      estornoDeId: original.id, estornadoEm: null, criadoPorId: p.id, criadoEm: agora, aprovadoPorId: p.id, aprovadoEm: agora, txid: null,
+      estornoDeId: original.id, estornadoEm: null, contaFixaId: null, competencia: null, serieId: null, parcela: null, totalParcelas: null, vencimento: null, pagoEm: null, emFamilia: false, familiaIds: null, familiares: null, criadoPorId: p.id, criadoEm: agora, aprovadoPorId: p.id, aprovadoEm: agora, txid: null,
     };
     original.estornadoEm = agora;
     this.base.lancamentos.push(estorno);

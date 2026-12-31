@@ -8,8 +8,9 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
+import { usePessoa } from "@/lib/sessao";
 import { mensagem, useRepo } from "@/lib/consultas";
-import { Botao, Carregando, Cartao, Chips, Icone, Kicker, Nota, Segmentado, Texto } from "@/ui";
+import { Botao, Carregando, Cartao, Grupo, Icone, Interruptor, Kicker, Nota, Segmentado, Texto } from "@/ui";
 import { useCores } from "@/ui/tema";
 
 const NOME: Record<NovaContribuicao["categoria"], string> = { dizimo: "Dízimo", oferta: "Oferta", campanha: "Missões" };
@@ -45,16 +46,20 @@ export function Contribuir() {
   const repo = useRepo();
   const qc = useQueryClient();
   const c = useCores();
+  const eu = usePessoa();
   const igreja = useQuery({ queryKey: ["igreja"], queryFn: () => repo.igreja() });
   const [tipo, setTipo] = useState<NovaContribuicao["categoria"]>("dizimo");
   const [valor, setValor] = useState(0);
+  const [emFamilia, setEmFamilia] = useState(false);
+  const familia = useQuery({ queryKey: ["familia"], queryFn: () => repo.familia() });
+  const parentes = (familia.data?.pessoas ?? []).filter((p) => p.id !== eu?.id).map((p) => p.nome);
   const [gerado, setGerado] = useState<Contribuicao | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [esperando, setEsperando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   const gerar = useMutation({
-    mutationFn: () => repo.contribuir({ categoria: tipo, valor, campanha: tipo === "campanha" ? "Missões" : undefined }),
+    mutationFn: () => repo.contribuir({ categoria: tipo, valor, campanha: tipo === "campanha" ? "Missões" : undefined, emFamilia: tipo === "dizimo" && emFamilia }),
     onSuccess: (r) => {
       setGerado(r);
       setErro(null);
@@ -96,9 +101,10 @@ export function Contribuir() {
           <Icone ios="checkmark.circle.fill" android="check_circle" tamanho={72} cor={c.statusSuccess} />
           <Texto estilo="title1" style={{ textAlign: "center" }}>Recebido. Obrigado!</Texto>
           <Texto cor="labelSecondary" style={{ textAlign: "center" }}>
-            {NOME[tipo]} de {reais(gerado.lancamento.valor)} chegou na conta da igreja. O recibo fica em Você › Minhas contribuições.
+            {NOME[tipo]} de {reais(gerado.lancamento.valor)} chegou na conta da igreja. {gerado.lancamento.emFamilia ? ` Corresponde a você e a ${(gerado.lancamento.familiares ?? []).join(", ")}.` : ""}
           </Texto>
-          <Botao titulo="Ver minhas contribuições" bloco onPress={() => router.dismissTo("/voce/contribuicoes")} />
+          <Botao titulo="Ver o recibo" bloco onPress={() => router.dismissTo({ pathname: "/voce/recibo/[id]", params: { id: gerado.lancamento.id } })} />
+          <Botao titulo="Ver minhas contribuições" variante="tingida" bloco onPress={() => router.dismissTo("/voce/contribuicoes")} />
           <Botao titulo="Fechar" variante="simples" onPress={() => router.back()} />
         </View>
       </ScrollView>
@@ -169,13 +175,19 @@ export function Contribuir() {
               borderWidth: 1, borderColor: c.borderControl, backgroundColor: c.bgElevated2, paddingHorizontal: 14, fontVariant: ["tabular-nums"],
             }}
           />
-          <Chips
-            rotulo="Valores sugeridos"
-            valor={String(valor)}
-            aoMudar={(v) => setValor(Number(v))}
-            opcoes={[2_000, 5_000, 10_000, 20_000].map((v) => ({ valor: String(v), nome: reais(v).replace(",00", "") }))}
-          />
         </View>
+
+        {tipo === "dizimo" && familia.data ? (
+          <Grupo style={{ backgroundColor: c.bgElevated2 }}>
+            <Interruptor
+              rotulo="Dízimo da família"
+              ajuda={`Um valor só, em seu nome, que corresponde também a ${parentes.join(", ")}.`}
+              valor={emFamilia}
+              aoMudar={setEmFamilia}
+              ultima
+            />
+          </Grupo>
+        ) : null}
 
         <Cartao style={{ backgroundColor: c.bgElevated2 }}>
           <Kicker icone={<Icone ios="building.columns.fill" android="account_balance" tamanho={16} cor={c.tint} />}>Quem recebe</Kicker>

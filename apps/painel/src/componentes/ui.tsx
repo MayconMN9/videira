@@ -306,7 +306,7 @@ export function Dialogo({
 
 export function Tabela({ children, rotulo, compacta = false }: { children: ReactNode; rotulo: string; compacta?: boolean }) {
   return (
-    <div className="-mx-1 overflow-x-auto px-1" role="region" aria-label={rotulo} tabIndex={0}>
+    <div className="relative -mx-1 overflow-x-auto px-1" role="region" aria-label={rotulo} tabIndex={0}>
       <table className={cn("w-full border-collapse text-left text-[15px] leading-5", compacta ? "min-w-[360px]" : "min-w-[640px]")}>{children}</table>
     </div>
   );

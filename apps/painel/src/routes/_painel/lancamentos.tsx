@@ -1,12 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
-  dataCompleta, dataCurta, dataISO, lerReais, lancaNaTesouraria, mesPorExtenso, podeAprovar, podeEditarLancamento, podeEstornar,
+  dataCompleta, dataCurta, dataISO, dividirParcelas, nomeDaParcela, reciboHtml, temRecibo, vencimentoDe, lerReais, lancaNaTesouraria, mesPorExtenso, podeAprovar, podeEditarLancamento, podeEstornar,
   precisaDoPastor, reais, somarMeses, type DadosLancamento, type Lancamento, type TipoLancamento,
 } from "@videira/dados";
 import { Paperclip, Plus, Search, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { DialogoPagar } from "@/componentes/DialogoPagar";
 import { SeloSituacao, valorComSinal } from "@/componentes/lancamento";
+import { PessoaBusca } from "@/componentes/PessoaBusca";
 import {
   AreaTexto, Aviso, Botao, Cabecalho, CaixaErro, Campo, Carregando, Chips, Dialogo, Entrada, Folha, Kpi, Paginacao, Segmentado, Selecao,
   Tabela, Vazio, td, th,
@@ -162,7 +164,7 @@ function Lancamentos() {
                         {l.descricao}
                       </button>
                       <span className="block text-[13px] text-texto-2">
-                        {[l.detalhe, l.tipo === "transferencia" ? `${nomeConta(l.contaId)} → ${nomeConta(l.contaDestinoId)}` : nomeConta(l.contaId)].filter(Boolean).join(" · ")}
+                        {[nomeDaParcela(l), l.emFamilia ? "Da família" : null, l.detalhe, l.tipo === "transferencia" ? `${nomeConta(l.contaId)} → ${nomeConta(l.contaDestinoId)}` : nomeConta(l.contaId)].filter(Boolean).join(" · ")}
                       </span>
                     </td>
                     <td className={cn(td, "text-texto-2")}>{[nomeCat(l.categoriaId), nomeCentro(l.centroId)].filter(Boolean).join(" · ") || "—"}</td>
@@ -203,7 +205,7 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
   const contas = useQuery({ queryKey: ["contas"], queryFn: () => repo.contas() });
   const nomes = useQuery({
     queryKey: ["nomes", id, detalhe.data?.lancamento.criadoPorId],
-    queryFn: () => repo.nomesDePessoas([detalhe.data?.lancamento.criadoPorId ?? "", detalhe.data?.lancamento.aprovadoPorId ?? "", detalhe.data?.lancamento.reembolsarParaId ?? ""]),
+    queryFn: () => repo.nomesDePessoas([detalhe.data?.lancamento.criadoPorId ?? "", detalhe.data?.lancamento.aprovadoPorId ?? "", detalhe.data?.lancamento.reembolsarParaId ?? "", detalhe.data?.lancamento.contribuinteId ?? ""]),
     enabled: Boolean(detalhe.data),
   });
 
@@ -212,17 +214,25 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
   const [dados, setDados] = useState<DadosLancamento>(vazio);
   const [valorTexto, setValorTexto] = useState("");
   const [erro, setErro] = useState<string | null>(null);
+  const [pagando, setPagando] = useState<Lancamento | null>(null);
+  const [repete, setRepete] = useState<"uma" | "parcelas" | "mensal">("uma");
+  const [parcelas, setParcelas] = useState("2");
+  const [deQuem, setDeQuem] = useState<{ id: string; nome: string } | null>(null);
+  const familia = useQuery({ queryKey: ["familia", deQuem?.id], queryFn: () => repo.familia(deQuem?.id), enabled: Boolean(deQuem) });
   const [motivo, setMotivo] = useState<{ acao: "estornar" | "recusar"; texto: string } | null>(null);
 
   const l = id ? detalhe.data?.lancamento : undefined;
   useEffect(() => {
     setErro(null);
     if (l) {
-      setDados({ tipo: l.tipo, valor: l.valor, data: l.data, descricao: l.descricao, detalhe: l.detalhe, categoriaId: l.categoriaId, centroId: l.centroId, contaId: l.contaId, contaDestinoId: l.contaDestinoId, forma: l.forma });
+      setDados({ tipo: l.tipo, valor: l.valor, data: l.data, descricao: l.descricao, detalhe: l.detalhe, categoriaId: l.categoriaId, centroId: l.centroId, contaId: l.contaId, contaDestinoId: l.contaDestinoId, forma: l.forma, pagoEm: l.pagoEm });
       setValorTexto(reais(l.valor).replace(/^R\$\s?/, ""));
     } else if (!id) {
       setDados(vazio);
       setValorTexto("");
+      setRepete("uma");
+      setParcelas("2");
+      setDeQuem(null);
     }
     // biome-ignore lint/correctness/useExhaustiveDependencies: recarrega quando muda o lançamento aberto
   }, [l?.id, id, aberto]);
@@ -244,8 +254,17 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
     setErro(null);
     const valor = lerReais(valorTexto);
     if (!valor) return setErro("Informe o valor.");
-    const novo = { ...dados, valor };
+    const novo = { ...dados, valor, contribuinteId: dados.tipo === "entrada" ? (deQuem?.id ?? null) : null, emFamilia: Boolean(dados.emFamilia && familia.data) };
     acao.mutate(async () => {
+      if (!id && dados.tipo === "saida" && repete === "mensal") {
+        await repo.criarContaFixa(novo);
+        return aoFechar();
+      }
+      if (!id && dados.tipo === "saida" && repete === "parcelas") {
+        const [primeira] = await repo.lancarParcelado(novo, Number(parcelas));
+        if (primeira) aoCriar(primeira.id);
+        return;
+      }
       const salvo = await repo.salvarLancamento(id, novo);
       if (!id) aoCriar(salvo.id);
     });
@@ -271,6 +290,13 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
                 <Botao variante="perigo-suave" onClick={() => setMotivo({ acao: "recusar", texto: "" })}>Recusar</Botao>
               </>
             ) : null}
+            {l && l.tipo === "saida" && l.situacao === "aprovado" && !l.estornoDeId && !l.estornadoEm && lancaNaTesouraria(pessoa) ? (
+              <Botao variante="primaria" onClick={() => setPagando(l)}>Marcar como paga</Botao>
+            ) : null}
+            {l && l.tipo === "saida" && l.situacao === "pago" && !l.estornoDeId && !l.estornadoEm && lancaNaTesouraria(pessoa) ? (
+              <Botao onClick={() => acao.mutate(() => repo.reabrirConta(l.id))} disabled={acao.isPending}>Voltar para em aberto</Botao>
+            ) : null}
+            {l && temRecibo(l) ? <Botao onClick={() => { const janela = window.open("", "_blank"); acao.mutate(async () => { const html = reciboHtml(await repo.recibo(l.id)); janela?.document.write(html); janela?.document.close(); janela?.print(); }); }}>Recibo</Botao> : null}
             {l && l.situacao === "pago" && lancaNaTesouraria(pessoa) ? (
               <Botao variante="tingida" onClick={() => acao.mutate(() => repo.conciliar(l.id))} disabled={acao.isPending}>Conciliar com o extrato</Botao>
             ) : null}
@@ -288,6 +314,9 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
                 {!aprovar.pode && "motivo" in aprovar && aprovar.motivo ? <span className="mt-1 block text-texto-2">{aprovar.motivo}</span> : null}
               </Aviso>
             ) : null}
+            {l && nomeDaParcela(l) ? <Aviso tom="info">{l.parcela ? `${nomeDaParcela(l)}. Aprovar ou recusar vale para todas as parcelas.` : "Conta que vem todo mês. Para mudar o valor ou encerrar, abra Contas a pagar."}</Aviso> : null}
+            {l && l.tipo === "saida" && l.pagoEm ? <Aviso tom="sucesso">Paga em {dataCompleta(l.pagoEm)}. Vencia em {dataCompleta(vencimentoDe(l))}.</Aviso> : null}
+            {l?.contribuinteId ? <Aviso tom="info">Feito por {nomes.data?.[l.contribuinteId] ?? "—"}{l.emFamilia ? `. Corresponde também a ${(l.familiares ?? []).join(", ")}` : ""}.</Aviso> : null}
             {l?.recusaMotivo ? <Aviso tom="erro">Recusado: {l.recusaMotivo}</Aviso> : null}
             {l?.reembolsarParaId ? <Aviso tom="info">Reembolso para {nomes.data?.[l.reembolsarParaId] ?? "quem pediu"}, por Pix, depois de aprovado.</Aviso> : null}
 
@@ -303,7 +332,7 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
                 <Campo rotulo="Valor">
                   {(cid) => <Entrada id={cid} inputMode="decimal" placeholder="0,00" value={valorTexto} onChange={(e) => setValorTexto(e.target.value)} className="numeros text-[20px] font-semibold" />}
                 </Campo>
-                <Campo rotulo="Data">
+                <Campo rotulo={dados.tipo === "saida" ? (repete === "uma" || id ? "Vencimento" : "Primeiro vencimento") : "Data"}>
                   {(cid) => <Entrada id={cid} type="date" value={dados.data} onChange={(e) => set({ data: e.target.value })} />}
                 </Campo>
               </div>
@@ -313,6 +342,34 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
               <Campo rotulo="Detalhe (opcional)">
                 {(cid) => <Entrada id={cid} value={dados.detalhe ?? ""} onChange={(e) => set({ detalhe: e.target.value })} placeholder="Ex.: Novembro · boleto" />}
               </Campo>
+              {dados.tipo === "saida" && !id ? (
+                <>
+                  <Segmentado rotulo="Repetição" valor={repete} aoMudar={(v) => { setRepete(v); if (v !== "uma") set({ pagoEm: null }); }} opcoes={[{ valor: "uma", nome: "Uma vez" }, { valor: "parcelas", nome: "Parcelada" }, { valor: "mensal", nome: "Todo mês" }]} />
+                  {repete === "parcelas" ? (
+                    <Campo rotulo="Quantas parcelas" ajuda={(() => { const v = lerReais(valorTexto); const n = Number(parcelas); if (!v || !Number.isInteger(n) || n < 2 || n > 60 || !dados.data) return "O valor acima é o total da compra."; const p = dividirParcelas(v, n, dados.data); return `${n} parcelas de ${reais(p[1]?.valor ?? 0)}${p[0]?.valor !== p[1]?.valor ? ` (a primeira, ${reais(p[0]?.valor ?? 0)})` : ""}. A última vence em ${dataCompleta(p[n - 1]?.vencimento ?? dados.data)}.`; })()}>
+                      {(cid) => <Entrada id={cid} type="number" min={2} max={60} value={parcelas} onChange={(e) => setParcelas(e.target.value)} />}
+                    </Campo>
+                  ) : null}
+                  {repete === "mensal" ? <Aviso tom="info">Vem todo mês, no mesmo dia, até você encerrar. Se o valor mudar, use “Mudar valor” em Contas a pagar.</Aviso> : null}
+                </>
+              ) : null}
+              {dados.tipo === "saida" && (repete === "uma" || id) ? (
+                <>
+                  <Segmentado rotulo="Pagamento" valor={dados.pagoEm ? "paga" : "aberto"} aoMudar={(v) => set({ pagoEm: v === "paga" ? hoje : null })} opcoes={[{ valor: "aberto", nome: "Em aberto" }, { valor: "paga", nome: "Já paga" }]} />
+                  {dados.pagoEm ? <Campo rotulo="Dia do pagamento">{(cid) => <Entrada id={cid} type="date" max={hoje} value={dados.pagoEm ?? ""} onChange={(e) => set({ pagoEm: e.target.value || null })} />}</Campo> : null}
+                </>
+              ) : null}
+              {dados.tipo === "entrada" && !id ? (
+                <>
+                  <PessoaBusca rotulo="De quem é" ajuda="Obrigatório no dízimo." escolhida={deQuem} aoEscolher={(p) => { setDeQuem(p); set({ emFamilia: false }); }} />
+                  {familia.data && deQuem ? (
+                    <label className="flex min-h-11 items-center gap-3 text-[15px]">
+                      <input type="checkbox" className="size-5 accent-[var(--fill-primary)]" checked={dados.emFamilia ?? false} onChange={(e) => set({ emFamilia: e.target.checked })} />
+                      Da família: vale também para {familia.data.pessoas.filter((p) => p.id !== deQuem.id).map((p) => p.nome).join(", ")}
+                    </label>
+                  ) : null}
+                </>
+              ) : null}
               {dados.tipo !== "transferencia" ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Campo rotulo="Categoria">
@@ -370,7 +427,7 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
             {l ? <Nota l={l} aoMudar={() => void recarregar()} /> : null}
 
             {!editavel && l && !l.estornoDeId ? (
-              <p className="text-[13px] text-texto-2">Depois de aprovado, o lançamento não muda: corrija com um estorno. Nada é apagado.</p>
+              <p className="text-[13px] text-texto-2">Depois de aprovado, os dados não mudam: corrija com um estorno. Nada é apagado.</p>
             ) : null}
 
             {detalhe.data?.historico.length ? (
@@ -390,6 +447,8 @@ function Editor({ aberto, id, aoFechar, aoCriar, mesAtual }: { aberto: boolean; 
           </div>
         )}
       </Folha>
+
+      <DialogoPagar l={pagando} aoFechar={() => setPagando(null)} />
 
       <Dialogo
         aberto={Boolean(motivo)}
