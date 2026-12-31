@@ -91,7 +91,7 @@ function lancamentoDe(r: Linha): Lancamento {
 
 function eventoDe(r: Linha, lotes: Linha[] = [], endereco: string | null = null): Evento {
   return {
-    id: r.id, igrejaId: r.igreja_id, titulo: r.titulo, publico: r.publico, descricao: r.descricao, inicio: r.inicio, fim: r.fim,
+    id: r.id, igrejaId: r.igreja_id, titulo: r.titulo, capa: imagemDe(r.capa), publico: r.publico, descricao: r.descricao, inicio: r.inicio, fim: r.fim,
     local: r.local, endereco, observacaoChegada: r.observacao_chegada, idadeMin: r.idade_min, idadeMax: r.idade_max, vagas: r.vagas,
     inscricoesAte: r.inscricoes_ate, exigeInscricao: r.exige_inscricao, situacao: r.situacao, mostrarNaAgenda: r.mostrar_na_agenda,
     centroId: r.centro_id, listaEspera: r.lista_espera, aceitaPix: r.aceita_pix, aceitaCartao: r.aceita_cartao,
@@ -109,9 +109,14 @@ function inscricaoDe(r: Linha): Inscricao {
   };
 }
 
+/** No banco fica "arte:culto" ou o caminho no balde público; o app recebe um endereço que abre. */
+let enderecoDaImagem: (caminho: string) => string = (c) => c;
+const imagemDe = (v: string | null) => (!v || v.startsWith("arte:") ? v : enderecoDaImagem(v));
+const caminhoDaImagem = (v: string | null | undefined) => (!v ? null : v.startsWith("arte:") ? v : (v.split("/imagens/").pop() ?? null));
+
 function avisoDe(r: Linha, lido: boolean): Aviso {
   return {
-    id: r.id, igrejaId: r.igreja_id, tipo: r.tipo, titulo: r.titulo, texto: r.texto, publico: r.publico, celulaId: r.celula_id,
+    id: r.id, igrejaId: r.igreja_id, tipo: r.tipo, titulo: r.titulo, texto: r.texto, imagem: imagemDe(r.imagem), publico: r.publico, celulaId: r.celula_id,
     grupo: r.grupo, eventoId: r.evento_id, autorId: r.autor_id, autorNome: r.autor_nome, origem: r.origem, publicadoEm: r.publicado_em, lido,
   };
 }
@@ -145,6 +150,7 @@ export class RepositorioSupabase implements Repositorio {
   constructor({ cliente, igrejaId }: OpcoesSupabase) {
     this.db = cliente;
     this.igrejaId = igrejaId;
+    enderecoDaImagem = (caminho) => cliente.storage.from("imagens").getPublicUrl(caminho).data.publicUrl;
   }
 
   agora() {
@@ -599,9 +605,16 @@ export class RepositorioSupabase implements Repositorio {
     return Number(await ok(this.db.rpc("alcance_aviso", { p_igreja: this.igrejaId, p_publico: publico, p_celula: celulaId ?? null, p_grupo: grupo ?? null })));
   }
 
+  async enviarImagem({ nome, tipo, dados }: { nome: string; tipo: string; dados: Blob | string }) {
+    const corpo = typeof dados === "string" ? await (await fetch(dados)).blob() : dados;
+    const caminho = `${this.igrejaId}/${Date.now()}-${nome.replace(/[^\w.-]+/g, "-")}`;
+    await ok(this.db.storage.from("imagens").upload(caminho, corpo, { contentType: tipo, upsert: false }));
+    return enderecoDaImagem(caminho);
+  }
+
   async enviarAviso(a: NovoAviso) {
     const r = await ok(this.db.from("avisos").insert({
-      igreja_id: this.igrejaId, tipo: a.tipo, titulo: a.titulo.trim(), texto: a.texto.trim(), publico: a.publico,
+      igreja_id: this.igrejaId, tipo: a.tipo, titulo: a.titulo.trim(), texto: a.texto.trim(), imagem: caminhoDaImagem(a.imagem), publico: a.publico,
       celula_id: a.celulaId ?? null, grupo: a.grupo ?? null, evento_id: a.eventoId ?? null, publicado_em: a.agendadoPara ?? null,
     }).select().single());
     await this.marcarAvisosLidos([r.id]);
@@ -808,7 +821,7 @@ export class RepositorioSupabase implements Repositorio {
 
   async salvarEvento(id: Id | null, d: DadosEvento, situacao: SituacaoEvento) {
     const linha = {
-      titulo: d.titulo.trim(), publico: d.publico, descricao: d.descricao, inicio: d.inicio, fim: d.fim, local: d.local,
+      titulo: d.titulo.trim(), capa: caminhoDaImagem(d.capa), publico: d.publico, descricao: d.descricao, inicio: d.inicio, fim: d.fim, local: d.local,
       observacao_chegada: d.observacaoChegada, idade_min: d.idadeMin, idade_max: d.idadeMax, vagas: d.vagas, inscricoes_ate: d.inscricoesAte,
       exige_inscricao: d.exigeInscricao, mostrar_na_agenda: d.mostrarNaAgenda, lista_espera: d.listaEspera, aceita_pix: d.aceitaPix,
       aceita_cartao: d.aceitaCartao, perguntas: d.perguntas, orcamento: d.orcamento, situacao, atualizado_em: new Date().toISOString(),

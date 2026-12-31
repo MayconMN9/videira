@@ -34,11 +34,11 @@ function Navegacao({ fontesProntas }: { fontesProntas: boolean }) {
   }, [carregando, fontesProntas]);
   if (carregando) return null;
   const base = escuro ? DarkTheme : DefaultTheme;
-  const tema = { ...base, colors: { ...base.colors, primary: c.tint, background: c.bgGrouped, card: c.bgElevated, text: c.labelPrimary, border: c.separator, notification: c.fillPrimary } };
+  const tema = { ...base, colors: { ...base.colors, primary: c.tint, background: c.bgBase, card: c.bgElevated, text: c.labelPrimary, border: c.separator, notification: c.fillPrimary } };
   return (
     <ThemeProvider value={tema}>
       <StatusBar style={escuro ? "light" : "dark"} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bgGrouped } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bgBase } }}>
         <Stack.Protected guard={Boolean(sessao)} redirectTo="/boas-vindas">
           <Stack.Screen name="(abas)" />
           <Stack.Screen name="contribuir" options={{ presentation: "formSheet", sheetAllowedDetents: [0.85, 1], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.bgElevated } }} />
@@ -49,7 +49,7 @@ function Navegacao({ fontesProntas }: { fontesProntas: boolean }) {
         <Stack.Protected guard={!sessao} redirectTo="/">
           <Stack.Screen name="(entrar)" />
         </Stack.Protected>
-        <Stack.Screen name="evento/[id]" options={{ ...cabecalho, title: "" }} />
+        <Stack.Screen name="evento/[id]" options={{ headerShown: false, title: "Evento" }} />
       </Stack>
     </ThemeProvider>
   );

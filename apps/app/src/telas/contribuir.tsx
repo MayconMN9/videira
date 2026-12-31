@@ -10,7 +10,7 @@ import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { usePessoa } from "@/lib/sessao";
 import { mensagem, useRepo } from "@/lib/consultas";
-import { Botao, Carregando, Cartao, Grupo, Icone, Interruptor, Kicker, Nota, Segmentado, Texto } from "@/ui";
+import { Botao, Carregando, Icone, Interruptor, Segmentado, Texto } from "@/ui";
 import { useCores } from "@/ui/tema";
 
 const NOME: Record<NovaContribuicao["categoria"], string> = { dizimo: "Dízimo", oferta: "Oferta", campanha: "Missões" };
@@ -132,7 +132,7 @@ export function Contribuir() {
             }}
           />
           <Texto estilo="subheadline" cor="labelSecondary">
-            Abra o app do seu banco, escolha Pix › Copia e cola, cole o código e confira se o nome que aparece é {gerado.recebedor.nome}.
+            No app do seu banco, escolha Pix Copia e Cola. Confira se aparece {gerado.recebedor.nome}.
           </Texto>
           {esperando ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, justifyContent: "center" }} accessibilityLiveRegion="polite">
@@ -143,26 +143,22 @@ export function Contribuir() {
             <Botao titulo="Já paguei" variante="tingida" bloco onPress={jaPaguei} />
           )}
           {situacao.error ? <Texto estilo="footnote" cor="statusDanger">{mensagem(situacao.error)}</Texto> : null}
-          <Texto estilo="footnote" cor="labelSecondary" style={{ textAlign: "center" }}>
-            Este código vale só para este valor. Se mudar de ideia, é só não pagar.
-          </Texto>
         </View>
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bgElevated }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: c.bgElevated }} contentContainerStyle={{ paddingBottom: 40, flexGrow: 1, width: "100%", maxWidth: 560, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
       <Topo titulo="Contribuir" />
-      <View style={{ padding: 16, gap: 16 }}>
+      <View style={{ flex: 1, padding: 20, gap: 20 }}>
         <Segmentado
           rotulo="Tipo de contribuição"
           valor={tipo}
           aoMudar={setTipo}
           opcoes={[{ valor: "dizimo", nome: "Dízimo" }, { valor: "oferta", nome: "Oferta" }, { valor: "campanha", nome: "Missões" }]}
         />
-        <View style={{ gap: 6 }}>
-          <Texto estilo="footnote" cor="labelSecondary" style={{ fontWeight: "600" }}>Valor</Texto>
+        <View style={{ paddingVertical: 36 }}>
           <TextInput
             accessibilityLabel="Valor da contribuição"
             value={valor ? reais(valor) : ""}
@@ -170,40 +166,26 @@ export function Contribuir() {
             placeholder="R$ 0,00"
             placeholderTextColor={c.labelTertiary}
             keyboardType="number-pad"
-            style={{
-              fontSize: 34, lineHeight: 41, fontWeight: "700", color: c.labelPrimary, minHeight: 64, borderRadius: raio.md,
-              borderWidth: 1, borderColor: c.borderControl, backgroundColor: c.bgElevated2, paddingHorizontal: 14, fontVariant: ["tabular-nums"],
-            }}
+            autoFocus
+            selectionColor={c.tint}
+            style={{ fontSize: 52, lineHeight: 64, fontWeight: "700", textAlign: "center", color: c.labelPrimary, fontVariant: ["tabular-nums"], width: "100%", ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }}
           />
         </View>
-
-        {tipo === "dizimo" && familia.data ? (
-          <Grupo style={{ backgroundColor: c.bgElevated2 }}>
-            <Interruptor
-              rotulo="Dízimo da família"
-              ajuda={`Um valor só, em seu nome, que corresponde também a ${parentes.join(", ")}.`}
-              valor={emFamilia}
-              aoMudar={setEmFamilia}
-              ultima
-            />
-          </Grupo>
+        {tipo === "dizimo" && familia.data && parentes.length ? (
+          <Interruptor rotulo="Dízimo da família" ajuda={`Vale também para ${parentes.join(", ")}`} valor={emFamilia} aoMudar={setEmFamilia} ultima />
         ) : null}
-
-        <Cartao style={{ backgroundColor: c.bgElevated2 }}>
-          <Kicker icone={<Icone ios="building.columns.fill" android="account_balance" tamanho={16} cor={c.tint} />}>Quem recebe</Kicker>
-          {igreja.data ? (
-            <>
-              <Texto estilo="headline">{igreja.data.nome}</Texto>
-              <Texto estilo="subheadline" cor="labelSecondary">CNPJ {igreja.data.cnpj} · {igreja.data.cidade}, {igreja.data.uf}</Texto>
-            </>
-          ) : <Carregando />}
-        </Cartao>
-        <Nota tom="atencao">A igreja nunca pede dinheiro por mensagem particular ou vaquinha. Na dúvida, fale com a tesouraria.</Nota>
         {erro ? <Texto cor="statusDanger">{erro}</Texto> : null}
-        <Botao titulo="Gerar Pix" bloco disabled={valor < 100} carregando={gerar.isPending} onPress={() => gerar.mutate()} />
-        <Texto estilo="footnote" cor="labelSecondary" style={{ textAlign: "center" }}>
-          O dinheiro vai direto para a conta da igreja. O app não guarda dados do seu banco.
-        </Texto>
+        <Botao titulo="Continuar" bloco disabled={valor < 100} carregando={gerar.isPending} onPress={() => gerar.mutate()} />
+        {igreja.data ? (
+          <View style={{ flexDirection: "row", gap: 12, alignItems: "center", justifyContent: "center" }}>
+            <Icone ios="checkmark.shield.fill" android="verified_user" tamanho={22} cor={c.tint} />
+            <View>
+              <Texto estilo="footnote" style={{ fontWeight: "600" }}>{igreja.data.nome}</Texto>
+              <Texto estilo="footnote" cor="labelSecondary">CNPJ {igreja.data.cnpj}</Texto>
+            </View>
+          </View>
+        ) : null}
+        <Texto estilo="footnote" cor="labelSecondary" style={{ textAlign: "center" }}>A igreja nunca pede dinheiro por mensagem particular ou vaquinha.</Texto>
       </View>
     </ScrollView>
   );

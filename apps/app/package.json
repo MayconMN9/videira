@@ -8,6 +8,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.119.1",
     "@tanstack/react-query": "^5.108.0",
+    "@videira/artes": "workspace:*",
     "@videira/dados": "workspace:*",
     "@videira/tokens": "workspace:*",
     "expo": "~58.0.26",

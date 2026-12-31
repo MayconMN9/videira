@@ -21,6 +21,7 @@ Na demonstração, entre como uma das pessoas de exemplo (membro, pastor, tesour
 | `apps/app` | App do membro em Expo (React Native) com Expo Router: abas nativas, Pix, ingressos com QR, Bíblia, célula e a área da liderança |
 | `apps/painel` | Painel web em TanStack Start: visão geral, lançamentos, eventos e check-in, membros, relatórios e avisos |
 | `packages/dados` | O que o app e o painel compartilham: tipos, regras (quem aprova o quê), cálculos, formatação em português, Pix copia e cola, Bíblia, e as duas fontes de dados (demonstração e Supabase) |
+| `packages/artes` | Ilustrações próprias para avisos e eventos (fonte em `fonte/gerar.py`) |
 | `packages/tokens` | Cores, tipografia e medidas do Design System, geradas de `design-system/tokens.json` |
 | `supabase` | Banco: tabelas, regras de acesso por igreja (RLS), funções, dados de exemplo, testes e o cadastro da primeira igreja |
 | `scripts/servidor.ts` | Servidor de teste: painel e app web juntos, prontos para abrir no celular |

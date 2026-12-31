@@ -1,69 +1,55 @@
 /** Entrar: boas-vindas, celular, código, consentimento (LGPD), visitante e explorar sem conta. */
 import { useQuery } from "@tanstack/react-query";
-import { CODIGO_DEMO, type Canal, dataISO, hora, iniciais, mascararTelefone, somarDias, VERSAO_TERMO } from "@videira/dados";
+import { CODIGO_DEMO, type Canal, dataISO, hora, imagemDoEvento, iniciais, intervalo, mascararTelefone, somarDias, VERSAO_TERMO } from "@videira/dados";
+import { raio } from "@videira/tokens";
 import { Link, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mensagem, useRepo } from "@/lib/consultas";
-import { Avatar, BlocoData, Botao, Campo, Cartao, Grupo, Icone, Interruptor, Linha, Nota, Segmentado, Selo, Tela, Texto } from "@/ui";
+import { Avatar, BlocoData, Botao, Campo, Grupo, Interruptor, Linha, Nota, Secao, Segmentado, Tela, Texto } from "@/ui";
+import { CartaoEvento } from "./agenda";
 import { avisar } from "@/ui/dialogo";
-import { useCores } from "@/ui/tema";
-
-function Marca() {
-  const c = useCores();
-  return (
-    <View style={{ alignItems: "center", gap: 12 }}>
-      <View style={{ width: 88, height: 88, borderRadius: 24, backgroundColor: c.fillPrimary, alignItems: "center", justifyContent: "center" }}>
-        <Icone ios="leaf.fill" android="eco" tamanho={44} cor={c.labelOnPrimary} />
-      </View>
-      <View style={{ alignItems: "center" }}>
-        <Texto estilo="largeTitle">Videira</Texto>
-        <Texto estilo="title3" cor="labelSecondary">Goianira</Texto>
-      </View>
-    </View>
-  );
-}
+import { Imagem } from "@/ui/imagem";
+import { SERIF_FORTE, useCores } from "@/ui/tema";
 
 export function BoasVindas() {
   const repo = useRepo();
   const [erro, setErro] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
+  const { bottom, top } = useSafeAreaInsets();
   const exemplos = repo.pessoasDeExemplo?.() ?? [];
+  const c = useCores();
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
-      <Tela contentContainerStyle={{ padding: 24, paddingBottom: 40, gap: 24, flexGrow: 1, justifyContent: "center" }}>
-        <Marca />
-        <Texto estilo="body" cor="labelSecondary" style={{ textAlign: "center" }}>
-          Avisos, Bíblia, sua célula e os eventos da igreja num lugar só.
-        </Texto>
-        <View style={{ gap: 12 }}>
-          <Botao titulo="Entrar" bloco onPress={() => router.push("/telefone")} />
-          <Botao titulo="Primeira vez aqui?" variante="tingida" bloco onPress={() => router.push("/visitante")} />
-          <Botao titulo="Explorar sem conta" variante="simples" bloco onPress={() => router.push("/explorar")} />
+    <View style={{ flex: 1, backgroundColor: "#062A19" }}>
+      <Imagem valor="arte:videira" style={{ position: "absolute", top: 0, left: 0, right: 0, height: "76%" }} />
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(6,42,25,0.38)" }} />
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingTop: top + 220 }} showsVerticalScrollIndicator={false}>
+        <View style={{ width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 28, paddingBottom: 28, gap: 6 }}>
+          <Text accessibilityRole="header" style={{ fontFamily: SERIF_FORTE, fontSize: 44, lineHeight: 52, color: "#ffffff" }}>Videira Goianira</Text>
+          <Text style={{ fontSize: 18, lineHeight: 26, color: "#DDF2E4" }}>A sua igreja, a sua célula e a Palavra, todos os dias.</Text>
         </View>
-        {repo.modo === "demo" && exemplos.length ? (
-          <View style={{ gap: 8 }}>
-            <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>Demonstração: entre como</Texto>
-            <Grupo>
-              {exemplos.map((p, i) => (
-                <Linha
-                  key={p.id}
-                  titulo={p.nome}
-                  subtitulo={p.descricao}
-                  ultima={i === exemplos.length - 1}
-                  inicio={<Avatar iniciais={iniciais(p.nome)} />}
-                  onPress={() => repo.entrarComo?.(p.id).catch((e) => setErro(mensagem(e)))}
-                />
-              ))}
-            </Grupo>
-            {erro ? <Texto cor="statusDanger">{erro}</Texto> : null}
+        <View style={{ backgroundColor: c.bgBase, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 24, paddingTop: 28, paddingBottom: bottom + 24 }}>
+          <View style={{ width: "100%", maxWidth: 480, alignSelf: "center", gap: 12 }}>
+            <Botao titulo="Entrar" bloco onPress={() => router.push("/telefone")} />
+            <Botao titulo="É a minha primeira vez" variante="tingida" bloco onPress={() => router.push("/visitante")} />
+            <Botao titulo="Só quero conhecer" variante="simples" bloco onPress={() => router.push("/explorar")} />
+            {repo.modo === "demo" && exemplos.length ? (
+              <View style={{ borderTopWidth: 1, borderTopColor: c.separator, paddingTop: 8 }}>
+                {demo ? (
+                  exemplos.map((p, i) => (
+                    <Linha key={p.id} titulo={p.nome} subtitulo={p.descricao} ultima={i === exemplos.length - 1} inicio={<Avatar iniciais={iniciais(p.nome)} />} onPress={() => repo.entrarComo?.(p.id).catch((e) => setErro(mensagem(e)))} />
+                  ))
+                ) : (
+                  <Botao titulo="Testar com uma pessoa de exemplo" variante="simples" bloco onPress={() => setDemo(true)} />
+                )}
+                {erro ? <Texto cor="statusDanger">{erro}</Texto> : null}
+              </View>
+            ) : null}
           </View>
-        ) : null}
-        <Texto estilo="footnote" cor="labelSecondary" style={{ textAlign: "center" }}>
-          Ao continuar, você concorda com os Termos de uso e a Política de privacidade.
-        </Texto>
-      </Tela>
-    </SafeAreaView>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -194,12 +180,12 @@ export function Consentimento() {
   }
   return (
     <Tela>
-      <Texto cor="labelSecondary" style={{ paddingHorizontal: 4 }}>
+      <Texto cor="labelSecondary">
         {nomeConhecido ? `Olá, ${nomeConhecido.split(" ")[0]}! ` : ""}A igreja vai guardar alguns dados seus. Você escolhe o que compartilhar.
       </Texto>
       {precisaNome ? <Campo rotulo="Seu nome" value={nome} onChangeText={setNome} textContentType="name" autoComplete="name" placeholder="Nome e sobrenome" /> : null}
       <View style={{ gap: 6 }}>
-        <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>Necessário para a conta</Texto>
+        <Texto estilo="footnote" cor="labelSecondary">Necessário para a conta</Texto>
         <Grupo>
           <View style={{ padding: 16, paddingBottom: 4 }}>
             <Texto estilo="subheadline">
@@ -210,7 +196,7 @@ export function Consentimento() {
         </Grupo>
       </View>
       <View style={{ gap: 6 }}>
-        <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>Opcional, você decide</Texto>
+        <Texto estilo="footnote" cor="labelSecondary">Opcional, você decide</Texto>
         <Grupo>
           <Interruptor rotulo="Mostrar meu aniversário" ajuda="Só para a sua célula" valor={prefs.aniversario} aoMudar={(v) => setPrefs({ ...prefs, aniversario: v })} />
           <Interruptor rotulo="Aparecer nas fotos" ajuda="Álbuns de cultos e eventos" valor={prefs.fotos} aoMudar={(v) => setPrefs({ ...prefs, fotos: v })} />
@@ -278,7 +264,7 @@ export function Visitante() {
       />
       <Link href="/telefone" asChild>
         <Pressable accessibilityRole="link" style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-          <Texto cor="tint" style={{ fontWeight: "600" }}>Já sou membro · Entrar</Texto>
+          <Texto cor="tint" style={{ fontWeight: "600" }}>Já sou membro</Texto>
         </Pressable>
       </Link>
     </Tela>
@@ -288,29 +274,29 @@ export function Visitante() {
 export function Explorar() {
   const repo = useRepo();
   const hoje = dataISO(repo.agora());
-  const agenda = useQuery({ queryKey: ["agenda-publica", hoje], queryFn: () => repo.agenda(hoje, somarDias(hoje, 30)) });
+  const agenda = useQuery({ queryKey: ["agenda-publica", hoje], queryFn: () => repo.agenda(hoje, somarDias(hoje, 6)) });
+  const eventos = useQuery({ queryKey: ["eventos"], queryFn: () => repo.eventos() });
+  const futuros = (eventos.data ?? []).filter((e) => new Date(e.fim).getTime() > new Date(repo.agora()).getTime());
   return (
     <Tela>
-      <Texto cor="labelSecondary" style={{ paddingHorizontal: 4 }}>Cultos e eventos da Videira Goianira. Para se inscrever ou contribuir, entre com o seu celular.</Texto>
-      <Grupo>
-        {(agenda.data ?? []).slice(0, 8).map((a, i, lista) => (
-          <Linha
-            key={a.id}
-            titulo={a.titulo}
-            subtitulo={`${hora(a.inicio)} · ${a.local}${a.observacao ? ` · ${a.observacao}` : ""}`}
-            ultima={i === lista.length - 1}
-            inicio={<BlocoData momento={a.inicio} />}
-            onPress={a.eventoId ? () => router.push({ pathname: "/evento/[id]", params: { id: a.eventoId as string } }) : undefined}
-            direita={a.tipo === "evento" ? <Selo texto="Evento" tom="info" /> : undefined}
-          />
-        ))}
-      </Grupo>
-      <Cartao>
-        <Texto estilo="headline">Encontre uma célula perto de você</Texto>
-        <Texto estilo="subheadline" cor="labelSecondary">Grupos pequenos que se encontram nas casas durante a semana.</Texto>
-        <Botao titulo="Encontrar uma célula" variante="tingida" style={{ alignSelf: "flex-start", marginTop: 8 }} onPress={() => router.push("/celulas")} />
-      </Cartao>
-      <Botao titulo="Entrar" bloco onPress={() => router.push("/telefone")} />
+      <Secao titulo="Nesta semana">
+        <View>
+          {(agenda.data ?? []).map((a, i, lista) => (
+            <Linha key={a.id} titulo={a.titulo} subtitulo={a.local} valor={hora(a.inicio)} ultima={i === lista.length - 1} inicio={<BlocoData momento={a.inicio} />} />
+          ))}
+        </View>
+      </Secao>
+      <Secao titulo="Eventos">
+        <View style={{ gap: 28 }}>
+          {futuros.map((e) => <CartaoEvento key={e.id} id={e.id} titulo={e.titulo} imagem={imagemDoEvento(e)} detalhe={intervalo(e.inicio, e.fim)} />)}
+        </View>
+      </Secao>
+      <Secao titulo="Células perto de você">
+        <Imagem valor="arte:celula" style={{ width: "100%", aspectRatio: 1.9, borderRadius: raio.xl }} />
+        <Texto cor="labelSecondary">Grupos pequenos que se encontram nas casas durante a semana.</Texto>
+        <Botao titulo="Encontrar uma célula" variante="tingida" bloco onPress={() => router.push("/celulas")} />
+      </Secao>
+      <Botao titulo="Entrar" bloco style={{ marginTop: 16 }} onPress={() => router.push("/telefone")} />
     </Tela>
   );
 }

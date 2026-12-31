@@ -72,7 +72,7 @@ function Membros() {
     <div className="flex flex-col gap-6">
       <Cabecalho
         titulo={visitantes ? "Visitantes" : "Membros"}
-        subtitulo={`Cadastro da ${sessao?.igreja.nomeCurto ?? "igreja"}${repo.modo === "demo" ? " · dados de exemplo" : ""}`}
+        subtitulo={`Cadastro da ${sessao?.igreja.nomeCurto ?? "igreja"}`}
         acoes={podeEditar ? (
           <>
             <Botao disabled title="Em breve: importar uma planilha do cadastro antigo"><Upload className="size-4" aria-hidden />Importar planilha</Botao>

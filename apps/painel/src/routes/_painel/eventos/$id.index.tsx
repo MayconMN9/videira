@@ -70,7 +70,7 @@ function ResumoEvento() {
       </nav>
       <Cabecalho
         titulo={e.titulo}
-        subtitulo={`${intervalo(e.inicio, e.fim, fuso)}${centro ? ` · centro de custo ${centro}` : ""}${repo.modo === "demo" ? " · dados de exemplo" : ""}`}
+        subtitulo={`${intervalo(e.inicio, e.fim, fuso)}${centro ? ` · centro de custo ${centro}` : ""}`}
         acoes={
           <>
             {e.exigeInscricao ? <Botao onClick={() => void exportar()}><Download className="size-4" aria-hidden />Exportar lista</Botao> : null}

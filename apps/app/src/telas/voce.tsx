@@ -1,141 +1,136 @@
 /** Você: perfil, contribuições, área da liderança (por papel), privacidade e dados, sair. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { temRecibo, dataISO, contasParaLembrar,
-  type Finalidade, type Preferencias, NOME_PAPEL, cuidaDePessoas, dataCompleta, fazCheckIn, hora, iniciais, pedeDespesa, podeAprovar,
+import { temRecibo,
+  type Finalidade, type Preferencias, NOME_PAPEL, cuidaDePessoas, dataCompleta, fazCheckIn, hora, iniciais, pedeDespesa,
   reais, temGestao, veTesouraria,
 } from "@videira/dados";
 import * as Sharing from "expo-sharing";
-import { router } from "expo-router";
+import { raio } from "@videira/tokens";
+import { type Href, router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Platform, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { reiniciarDemonstracao } from "@/lib/repositorio";
 import { useSessao } from "@/lib/sessao";
-import { Avatar, Botao, Carregando, Cartao, Erro, Grupo, IconeLinha, Interruptor, Linha, Nota, Secao, Segmentado, Selo, Tela, Texto, Vazio } from "@/ui";
+import { Avatar, Botao, Carregando, Cartao, Erro, Grupo, Icone, IconeLinha, Interruptor, Linha, Nota, Secao, Segmentado, Selo, Tela, Texto, Vazio } from "@/ui";
 import { avisar, confirmar } from "@/ui/dialogo";
+import { SERIF_FORTE, useCores } from "@/ui/tema";
+import { usePendencias } from "./inicio";
 
 const SITUACAO = { membro: "Membro", frequentador: "Frequentador", visitante: "Visitante", inativo: "Inativo" } as const;
 
 export function Voce() {
   const repo = useRepo();
-  const qc = useQueryClient();
-  const { sessao } = useSessao();
-  const pessoa = sessao?.pessoa;
-  const tesouraria = pessoa ? veTesouraria(pessoa) : false;
+  const c = useCores();
+  const pessoa = useSessao().sessao?.pessoa;
   const celula = useQuery({ queryKey: ["minha-celula"], queryFn: () => repo.minhaCelula(), enabled: Boolean(pessoa) });
-  const despesas = useQuery({ queryKey: ["despesas-para-aprovar"], queryFn: () => repo.despesasParaAprovar(), enabled: tesouraria });
-  const contas = useQuery({ queryKey: ["contas-a-pagar"], queryFn: () => repo.contasAPagar(), enabled: tesouraria });
-  const lembrar = contasParaLembrar(contas.data ?? [], dataISO(repo.agora()));
   const familia = useQuery({ queryKey: ["familia"], queryFn: () => repo.familia(), enabled: Boolean(pessoa) });
-  const lideradas = useQuery({ queryKey: ["celulas-que-lidero"], queryFn: () => repo.celulasQueLidero(), enabled: Boolean(pessoa?.papeis.length) });
+  const pendencias = usePendencias();
+  const qc = useQueryClient();
   if (!pessoa) return <Tela><Carregando /></Tela>;
-  const minhasAprovacoes = (despesas.data ?? []).filter((d) => podeAprovar(pessoa, d.lancamento).pode).length;
-  const lidero = (lideradas.data?.length ?? 0) > 0;
-  const enviaAviso = lidero || pessoa.papeis.some((p) => ["pastor", "secretaria", "comunicacao", "admin"].includes(p));
-  const demo = repo.modo === "demo";
-
+  const parentes = (familia.data?.pessoas ?? []).filter((p) => p.id !== pessoa.id).map((p) => p.nome);
   return (
     <Tela>
-      <Cartao style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <Avatar iniciais={iniciais(pessoa.nome)} tamanho={60} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Texto estilo="title3">{pessoa.nome}</Texto>
-          <Texto estilo="subheadline" cor="labelSecondary">
-            {SITUACAO[pessoa.situacao]}{celula.data ? ` · ${celula.data.celula.nome}` : ""}
-          </Texto>
-          {pessoa.papeis.length ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
-              {pessoa.papeis.map((p) => <Selo key={p} texto={NOME_PAPEL[p]} tom="sucesso" />)}
-            </View>
-          ) : null}
+      <View style={{ alignItems: "center", gap: 12, paddingVertical: 20 }}>
+        <Avatar iniciais={iniciais(pessoa.nome)} tamanho={92} />
+        <View style={{ alignItems: "center", gap: 2 }}>
+          <Text accessibilityRole="header" style={{ fontFamily: SERIF_FORTE, fontSize: 26, lineHeight: 34, color: c.labelPrimary, textAlign: "center" }}>{pessoa.nome}</Text>
+          <Texto cor="labelSecondary">{pessoa.papeis.length ? pessoa.papeis.map((p, i) => (i ? NOME_PAPEL[p].toLowerCase() : NOME_PAPEL[p])).join(", ") : (celula.data?.celula.nome ?? SITUACAO[pessoa.situacao])}</Texto>
         </View>
-      </Cartao>
-
-      <Grupo>
-        <Linha titulo="Contribuir" inicio={<IconeLinha ios="heart.fill" android="volunteer_activism" tom="magenta" />} onPress={() => router.push("/contribuir")} />
-        <Linha titulo="Minhas contribuições" inicio={<IconeLinha ios="list.bullet.rectangle.fill" android="receipt_long" />} onPress={() => router.push("/voce/contribuicoes")} />
-        <Linha titulo="Meus ingressos" inicio={<IconeLinha ios="ticket.fill" android="confirmation_number" tom="magenta" />} ultima onPress={() => router.push("/ingressos")} />
-      </Grupo>
-
-      <Secao titulo="Minha família">
-        <Grupo>
-          <Linha
-            titulo={familia.data ? familia.data.pessoas.map((p) => p.nome).join(", ") : "Família não cadastrada"}
-            subtitulo={familia.data ? `Responsável: ${familia.data.pessoas.find((p) => p.id === familia.data?.responsavelId)?.nome ?? "—"}` : "Peça à secretaria para juntar a sua família."}
-            inicio={<IconeLinha ios="figure.2.and.child.holdinghands" android="family_restroom" />}
-            seta={false}
-            ultima
-          />
-        </Grupo>
-      </Secao>
-
+      </View>
       {temGestao(pessoa) ? (
-        <Secao titulo="Liderança">
-          <Grupo>
-            {tesouraria ? (
-              <>
-                <Linha titulo="Tesouraria" subtitulo="Entradas, saídas e saldos do mês" inicio={<IconeLinha ios="building.columns.fill" android="account_balance" />} onPress={() => router.push("/voce/tesouraria")} />
-                <Linha titulo="Contas a pagar" subtitulo={lembrar.length ? "Atrasadas ou vencem em até 7 dias" : "Nada vencendo nesta semana"} inicio={<IconeLinha ios="calendar.badge.clock" android="event_upcoming" tom="azul" />} contador={lembrar.length} onPress={() => router.push("/voce/contas")} />
-                <Linha titulo="Aprovar despesas" inicio={<IconeLinha ios="checkmark.seal.fill" android="task_alt" tom="ambar" />} contador={minhasAprovacoes} onPress={() => router.push("/voce/aprovar")} />
-              </>
-            ) : null}
-            {pedeDespesa(pessoa) ? (
-              <Linha titulo="Pedir uma despesa" subtitulo="Com a foto da nota" inicio={<IconeLinha ios="camera.fill" android="photo_camera" tom="azul" />} onPress={() => router.push("/voce/despesa")} />
-            ) : null}
-            {lidero || cuidaDePessoas(pessoa) ? (
-              <Linha titulo="Chamada da célula" inicio={<IconeLinha ios="checklist" android="checklist" />} onPress={() => router.push("/voce/chamada")} />
-            ) : null}
-            {enviaAviso ? (
-              <Linha titulo="Enviar aviso" inicio={<IconeLinha ios="megaphone.fill" android="campaign" tom="ambar" />} onPress={() => router.push("/voce/aviso")} />
-            ) : null}
-            {fazCheckIn(pessoa) ? (
-              <Linha titulo="Check-in de eventos" inicio={<IconeLinha ios="qrcode.viewfinder" android="qr_code_scanner" tom="magenta" />} onPress={() => router.push("/voce/checkin")} />
-            ) : null}
-          </Grupo>
-          <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>
-            Lançamentos, relatórios e o cadastro completo ficam no painel, no computador.
-          </Texto>
-        </Secao>
+        <Pressable
+          onPress={() => router.push("/voce/gestao")}
+          accessibilityRole="button"
+          accessibilityLabel={`Gestão${pendencias.total ? `, ${pendencias.total} tarefas` : ""}`}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: raio.xl, backgroundColor: c.tintSoft, opacity: pressed ? 0.7 : 1 })}
+        >
+          <View style={{ flex: 1 }}>
+            <Texto estilo="title3" style={{ color: c.tint }}>Gestão</Texto>
+            <Texto estilo="subheadline">{pendencias.total ? `${pendencias.total} ${pendencias.total === 1 ? "tarefa espera" : "tarefas esperam"} por você` : "Ferramentas da liderança"}</Texto>
+          </View>
+          <Icone ios="arrow.right" android="arrow_forward" tamanho={24} cor={c.tint} />
+        </Pressable>
       ) : null}
-
-      <Secao titulo="Conta">
-        <Grupo>
-          <Linha titulo="Privacidade e dados" inicio={<IconeLinha ios="lock.fill" android="lock" tom="cinza" />} onPress={() => router.push("/voce/privacidade")} />
-          <Linha
-            titulo="Sair"
-            destrutiva
-            seta={false}
-            ultima
+      <View>
+        <Linha titulo="Minhas contribuições" inicio={<IconeLinha ios="heart" android="favorite" />} onPress={() => router.push("/voce/contribuicoes")} />
+        <Linha titulo="Meus ingressos" inicio={<IconeLinha ios="ticket" android="confirmation_number" />} onPress={() => router.push("/ingressos")} />
+        <Linha titulo="Família" subtitulo={parentes.length ? parentes.join(", ") : "Peça à secretaria para juntar a sua"} inicio={<IconeLinha ios="figure.2.and.child.holdinghands" android="family_restroom" />} />
+        <Linha titulo="Privacidade e dados" inicio={<IconeLinha ios="lock" android="lock" />} onPress={() => router.push("/voce/privacidade")} />
+        <Linha
+          titulo="Sair"
+          seta={false}
+          ultima
+          inicio={<IconeLinha ios="rectangle.portrait.and.arrow.right" android="logout" />}
+          onPress={async () => {
+            if (await confirmar({ titulo: "Sair do app?", texto: "Para entrar de novo, é só usar o seu celular.", botao: "Sair" })) await repo.sair();
+          }}
+        />
+      </View>
+      {repo.modo === "demo" ? (
+        <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+          <Botao titulo="Trocar de pessoa" variante="simples" onPress={() => repo.sair()} />
+          <Botao
+            titulo="Recomeçar os exemplos"
+            variante="simples"
             onPress={async () => {
-              if (await confirmar({ titulo: "Sair do app?", texto: "Para entrar de novo, é só usar o seu celular.", botao: "Sair" })) await repo.sair();
+              if (await confirmar({ titulo: "Recomeçar?", texto: "Tudo o que você fez na demonstração será desfeito.", botao: "Recomeçar" })) {
+                await reiniciarDemonstracao();
+                await qc.invalidateQueries();
+              }
             }}
           />
-        </Grupo>
-      </Secao>
-
-      {demo ? (
-        <Secao titulo="Demonstração">
-          <Grupo>
-            <Linha titulo="Entrar como outra pessoa" subtitulo="Pastor, tesouraria, secretaria, equipe de eventos" inicio={<IconeLinha ios="person.2.fill" android="switch_account" tom="cinza" />} onPress={() => repo.sair()} />
-            <Linha
-              titulo="Recomeçar a demonstração"
-              subtitulo="Volta os dados de exemplo ao início"
-              inicio={<IconeLinha ios="arrow.counterclockwise" android="restart_alt" tom="cinza" />}
-              ultima
-              onPress={async () => {
-                if (await confirmar({ titulo: "Recomeçar?", texto: "Tudo o que você fez na demonstração será desfeito.", botao: "Recomeçar" })) {
-                  await reiniciarDemonstracao();
-                  await qc.invalidateQueries();
-                }
-              }}
-            />
-          </Grupo>
-        </Secao>
+        </View>
       ) : null}
+    </Tela>
+  );
+}
 
-      <Texto estilo="footnote" cor="labelSecondary" style={{ textAlign: "center", marginTop: 8 }}>
-        Videira Goianira · app 1.0{demo ? " · demonstração" : ""}
-      </Texto>
+/** Gestão: primeiro o que espera por mim, depois as ferramentas do meu papel. */
+export function Gestao() {
+  const repo = useRepo();
+  const c = useCores();
+  const pessoa = useSessao().sessao?.pessoa;
+  const { aprovar, vencendo, total } = usePendencias();
+  const lideradas = useQuery({ queryKey: ["celulas-que-lidero"], queryFn: () => repo.celulasQueLidero(), enabled: Boolean(pessoa?.papeis.length) });
+  if (!pessoa) return <Tela><Carregando /></Tela>;
+  if (!temGestao(pessoa)) return <Tela><Vazio titulo="Esta área é da liderança" /></Tela>;
+  const tesouraria = veTesouraria(pessoa);
+  const lidero = (lideradas.data?.length ?? 0) > 0;
+  const avisa = lidero || pessoa.papeis.some((p) => ["pastor", "secretaria", "comunicacao", "admin"].includes(p));
+  const ferramentas: { nome: string; ios: string; android: string; para: Href; conta?: number }[] = [
+    ...(avisa ? [{ nome: "Novo aviso", ios: "megaphone", android: "campaign", para: "/voce/aviso" as const }] : []),
+    ...(lidero || cuidaDePessoas(pessoa) ? [{ nome: "Chamada", ios: "checklist", android: "checklist", para: "/voce/chamada" as const }] : []),
+    ...(fazCheckIn(pessoa) ? [{ nome: "Check-in", ios: "qrcode.viewfinder", android: "qr_code_scanner", para: "/voce/checkin" as const }] : []),
+    ...(tesouraria ? [
+      { nome: "Tesouraria", ios: "building.columns", android: "account_balance", para: "/voce/tesouraria" as const },
+      { nome: "Contas a pagar", ios: "calendar.badge.clock", android: "event_upcoming", para: "/voce/contas" as const },
+    ] : []),
+    ...(pedeDespesa(pessoa) ? [{ nome: "Pedir despesa", ios: "camera", android: "photo_camera", para: "/voce/despesa" as const }] : []),
+  ];
+  return (
+    <Tela>
+      {tesouraria ? (
+        <View>
+          <Texto estilo="title3">{total ? "Esperando por você" : "Tudo em dia"}</Texto>
+          {total ? (
+            <View style={{ marginTop: 4 }}>
+              {aprovar ? <Linha titulo={aprovar === 1 ? "1 despesa para aprovar" : `${aprovar} despesas para aprovar`} ultima={!vencendo} onPress={() => router.push("/voce/aprovar")} /> : null}
+              {vencendo ? <Linha titulo={vencendo === 1 ? "1 conta vence nesta semana" : `${vencendo} contas vencem nesta semana`} ultima onPress={() => router.push("/voce/contas")} /> : null}
+            </View>
+          ) : <Texto cor="labelSecondary">Nada para aprovar e nenhuma conta vencendo.</Texto>}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: tesouraria ? 16 : 0, rowGap: 28 }}>
+        {ferramentas.map((f) => (
+          <Pressable key={f.nome} onPress={() => router.push(f.para)} accessibilityRole="button" style={({ pressed }) => ({ width: "33.33%", alignItems: "center", gap: 10, opacity: pressed ? 0.6 : 1 })}>
+            <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: c.tintSoft, alignItems: "center", justifyContent: "center" }}>
+              <Icone ios={f.ios} android={f.android} tamanho={30} cor={c.tint} />
+            </View>
+            <Texto estilo="footnote" style={{ fontWeight: "600", textAlign: "center" }}>{f.nome}</Texto>
+          </Pressable>
+        ))}
+      </View>
     </Tela>
   );
 }
@@ -167,7 +162,7 @@ export function MinhasContribuicoes() {
                 <Linha
                   key={l.id}
                   titulo={l.emFamilia ? `${l.descricao} da família` : l.descricao}
-                  subtitulo={`${deOutro(l) ? `Feito por ${nomes.data?.pessoas.find((p) => p.id === l.contribuinteId)?.nome ?? "um familiar"} · ` : ""}${dataCompleta(l.data)}${l.forma === "pix" ? " · Pix" : l.forma === "dinheiro" ? " · Dinheiro" : ""}`}
+                  subtitulo={`${deOutro(l) ? `Feito por ${nomes.data?.pessoas.find((p) => p.id === l.contribuinteId)?.nome ?? "um familiar"}, ` : ""}${dataCompleta(l.data)}${l.forma === "pix" ? ", Pix" : l.forma === "dinheiro" ? ", dinheiro" : ""}`}
                   direita={
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
                       <Texto estilo="headline" style={{ fontVariant: ["tabular-nums"] }}>{reais(l.valor)}</Texto>
@@ -182,8 +177,8 @@ export function MinhasContribuicoes() {
           ) : (
             <Vazio titulo={`Nenhuma contribuição em ${ano}`} />
           )}
-          <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>
-            Toque numa contribuição para abrir o recibo. Só você, a tesouraria e os pastores veem as suas contribuições. O dízimo da família aparece também para os seus familiares e conta só no total de quem fez. Pix que você gerou e não pagou não contam no total.
+          <Texto estilo="footnote" cor="labelSecondary">
+            Toque para abrir o recibo. Só você, a tesouraria e os pastores veem. O dízimo da família aparece também para os seus familiares.
           </Texto>
         </>
       )}
@@ -255,7 +250,7 @@ export function Privacidade() {
 
   return (
     <Tela>
-      <Texto cor="labelSecondary" style={{ paddingHorizontal: 4 }}>
+      <Texto cor="labelSecondary">
         Seu nome e celular servem para a sua conta. Que você faz parte da igreja é um dado sensível pela LGPD: só a secretaria, os pastores e os líderes da sua célula veem.
       </Texto>
       {prefs.isLoading || !local ? <Carregando /> : (
@@ -267,7 +262,7 @@ export function Privacidade() {
             <Interruptor rotulo="Avisos no celular" valor={local.avisosPush} aoMudar={(v) => mudar("avisosPush", v)} />
             <Interruptor rotulo="Avisos pelo WhatsApp" valor={local.avisosWhatsapp} aoMudar={(v) => mudar("avisosWhatsapp", v)} ultima />
           </Grupo>
-          {erro ? <Texto estilo="footnote" cor="statusDanger" style={{ paddingHorizontal: 16 }}>{erro}</Texto> : null}
+          {erro ? <Texto estilo="footnote" cor="statusDanger">{erro}</Texto> : null}
         </Secao>
       )}
 

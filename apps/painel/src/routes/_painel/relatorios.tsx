@@ -32,7 +32,7 @@ function Relatorios() {
     <div className="flex flex-col gap-6">
       <Cabecalho
         titulo="Relatórios"
-        subtitulo={`${aba === "financeiro" ? `Financeiro de ${nomePeriodo}` : "Eventos"}${repo.modo === "demo" ? " · dados de exemplo" : ""}`}
+        subtitulo={`${aba === "financeiro" ? `Financeiro de ${nomePeriodo}` : "Eventos"}`}
         acoes={
           <>
             <Botao onClick={() => window.print()}><Printer className="size-4" aria-hidden />Exportar PDF</Botao>

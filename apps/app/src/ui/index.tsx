@@ -4,10 +4,10 @@ import { type Cores, medida, raio, tipografia } from "@videira/tokens";
 import { SymbolView } from "expo-symbols";
 import type { ReactNode } from "react";
 import {
-  ActivityIndicator, Platform, Pressable, type PressableProps, ScrollView, type ScrollViewProps, Switch, Text, TextInput,
+  ActivityIndicator, Platform, Pressable, type PressableProps, ScrollView, StyleSheet, type ScrollViewProps, Switch, Text, TextInput,
   type TextInputProps, type TextProps, View, type ViewProps, type ViewStyle,
 } from "react-native";
-import { type EstiloTexto, SERIF, SERIF_FORTE, useCores } from "./tema";
+import { type EstiloTexto, SERIF, SERIF_FORTE, useCores, useEscuro } from "./tema";
 
 // ------------------------------------------------------------------ texto e ícone
 
@@ -47,10 +47,11 @@ export function Tela({ children, style, contentContainerStyle, ...props }: Scrol
   const c = useCores();
   return (
     <ScrollView
+      showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
-      style={[{ flex: 1, backgroundColor: c.bgGrouped }, style]}
-      contentContainerStyle={[{ padding: 16, paddingBottom: Platform.OS === "web" ? 112 : 40, gap: 12 }, contentContainerStyle]}
+      style={[{ flex: 1, backgroundColor: c.bgBase }, style]}
+      contentContainerStyle={[{ padding: 20, paddingBottom: Platform.OS === "web" ? 112 : 40, gap: 16, width: "100%", maxWidth: 640, alignSelf: "center" }, contentContainerStyle]}
       {...props}
     >
       {children}
@@ -58,10 +59,26 @@ export function Tela({ children, style, contentContainerStyle, ...props }: Scrol
   );
 }
 
-export function Cartao({ children, style, ...props }: ViewProps & { children: ReactNode }) {
+/** Fundo de um bloco que precisa se destacar da página branca (ou preta, no escuro). */
+export function useSuperficie() {
   const c = useCores();
+  return useEscuro() ? c.bgElevated : c.bgGrouped;
+}
+
+/** Título das cinco abas, com uma ação no canto quando faz falta. */
+export function Topo({ titulo, acao }: { titulo: string; acao?: ReactNode }) {
   return (
-    <View style={[{ backgroundColor: c.bgElevated, borderRadius: raio.lg, padding: 16, borderWidth: c.borderCard === "#ffffff00" || c.borderCard === "#00000000" ? 0 : 1, borderColor: c.borderCard, gap: 4 }, style]} {...props}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, marginTop: 8 }}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={{ flex: 1, fontFamily: SERIF_FORTE, fontSize: 32, lineHeight: 40, color: useCores().labelPrimary }}>{titulo}</Text>
+      {acao}
+    </View>
+  );
+}
+
+export function Cartao({ children, style, ...props }: ViewProps & { children: ReactNode }) {
+  const fundo = useSuperficie();
+  return (
+    <View style={[{ backgroundColor: fundo, borderRadius: raio.lg, padding: 18, gap: 4 }, style]} {...props}>
       {children}
     </View>
   );
@@ -69,9 +86,9 @@ export function Cartao({ children, style, ...props }: ViewProps & { children: Re
 
 export function Secao({ titulo, children, acao }: { titulo: string; children: ReactNode; acao?: ReactNode }) {
   return (
-    <View style={{ gap: 6, marginTop: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}>
-        <Texto estilo="footnote" cor="labelSecondary" style={{ flex: 1 }} accessibilityRole="header">
+    <View style={{ gap: 10, marginTop: 20 }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <Texto estilo="title3" style={{ flex: 1 }} accessibilityRole="header">
           {titulo}
         </Texto>
         {acao}
@@ -143,8 +160,8 @@ export function Botao({
 // ------------------------------------------------------------------ listas
 
 export function Grupo({ children, style }: { children: ReactNode; style?: ViewStyle }) {
-  const c = useCores();
-  return <View style={[{ backgroundColor: c.bgElevated, borderRadius: raio.lg, overflow: "hidden" }, style]}>{children}</View>;
+  // Lista direto na página, só com linhas finas. Vira bloco quando a tela pede um fundo.
+  return <View style={[style?.backgroundColor ? { borderRadius: raio.lg, overflow: "hidden", paddingHorizontal: 16 } : null, style]}>{children}</View>;
 }
 
 export function Linha({
@@ -177,10 +194,10 @@ export function Linha({
       disabled={!onPress}
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={[titulo, typeof subtitulo === "string" ? subtitulo : null, valor, contador ? `${contador} pendentes` : null].filter(Boolean).join(", ")}
-      style={({ pressed }) => ({ minHeight: medida.rowMinHeight, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.fillControl : "transparent" })}
+      style={({ pressed }) => ({ minHeight: medida.rowMinHeight, flexDirection: "row", alignItems: "center", gap: 14, opacity: pressed ? 0.55 : 1 })}
     >
       {inicio}
-      <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingRight: 16, borderBottomWidth: ultima ? 0 : 1, borderBottomColor: c.separator, minHeight: medida.rowMinHeight }}>
+      <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 14, borderBottomWidth: ultima ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.separator, minHeight: 56 }}>
         <View style={{ flex: 1 }}>
           <Texto style={destrutiva ? { color: c.statusDanger, fontWeight: "600" } : undefined}>{titulo}</Texto>
           {subtitulo ? typeof subtitulo === "string" ? <Texto estilo="footnote" cor="labelSecondary">{subtitulo}</Texto> : subtitulo : null}
@@ -244,9 +261,9 @@ export function Chips<T extends string>({ opcoes, valor, aoMudar, rotulo }: { op
             onPress={() => aoMudar(o.valor)}
             accessibilityRole="button"
             accessibilityState={{ selected: ativo }}
-            style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999, backgroundColor: ativo ? c.tintSoft : c.fillControl }}
+            style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999, backgroundColor: ativo ? c.labelPrimary : c.fillControl }}
           >
-            <Text style={{ fontSize: 15, color: ativo ? c.tint : c.labelPrimary, fontWeight: ativo ? "600" : "400" }}>{o.nome}</Text>
+            <Text style={{ fontSize: 15, color: ativo ? c.bgBase : c.labelPrimary, fontWeight: ativo ? "600" : "400" }}>{o.nome}</Text>
           </Pressable>
         );
       })}
@@ -301,7 +318,7 @@ export function Campo({ rotulo, ajuda, erro, style, ...props }: TextInputProps &
 export function Interruptor({ rotulo, ajuda, valor, aoMudar, ultima = false }: { rotulo: string; ajuda?: string; valor: boolean; aoMudar: (v: boolean) => void; ultima?: boolean }) {
   const c = useCores();
   return (
-    <View style={{ minHeight: medida.rowMinHeight, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: ultima ? 0 : 1, borderBottomColor: c.separator }}>
+    <View style={{ minHeight: medida.rowMinHeight, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: ultima ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.separator }}>
       <View style={{ flex: 1 }}>
         <Texto>{rotulo}</Texto>
         {ajuda ? <Texto estilo="footnote" cor="labelSecondary">{ajuda}</Texto> : null}
@@ -364,20 +381,12 @@ export function BlocoData({ momento, mes = false }: { momento: string; mes?: boo
 
 export type TomIcone = "verde" | "magenta" | "azul" | "ambar" | "vermelho" | "cinza";
 
-/** Ícone quadradinho no começo de uma linha de lista, como nos Ajustes do iPhone. */
-export function IconeLinha({ ios, android, tom = "verde" }: { ios: string; android: string; tom?: TomIcone }) {
+/** Ícone no começo de uma linha: um traço só, sem quadradinho colorido, para a palavra ser lida primeiro. */
+export function IconeLinha({ ios, android, tom = "cinza" }: { ios: string; android: string; tom?: TomIcone }) {
   const c = useCores();
-  const [fundo, cor] = {
-    verde: [c.tintSoft, c.tint],
-    magenta: [c.accentMagentaSoft, c.accentMagenta],
-    azul: [c.statusInfoSoft, c.statusInfo],
-    ambar: [c.statusWarningSoft, c.statusWarning],
-    vermelho: [c.statusDangerSoft, c.statusDanger],
-    cinza: [c.fillControl, c.labelSecondary],
-  }[tom];
   return (
-    <View accessible={false} style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: fundo, alignItems: "center", justifyContent: "center" }}>
-      <Icone ios={ios} android={android} tamanho={18} cor={cor} />
+    <View accessible={false} style={{ width: 26, alignItems: "center" }}>
+      <Icone ios={ios} android={android} tamanho={24} cor={tom === "vermelho" ? c.statusDanger : c.labelSecondary} />
     </View>
   );
 }

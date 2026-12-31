@@ -1,12 +1,13 @@
 /** Criar e editar evento: informações, data e local, inscrição, ingressos e vagas, orçamento e publicação. */
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { intervalo, lerReais, momento, partes, reais, type DadosEvento, type Evento, type PerguntaInscricao, type SituacaoEvento } from "@videira/dados";
+import { imagemDoEvento, intervalo, lerReais, momento, partes, reais, type DadosEvento, type Evento, type PerguntaInscricao, type SituacaoEvento } from "@videira/dados";
 import { Plus, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { useSessao } from "@/lib/sessao";
-import { AreaTexto, Aviso, Botao, Campo, CaixaErro, Cartao, Chips, Entrada, Interruptor, Selecao, Selo } from "./ui";
+import { AreaTexto, Botao, Campo, CaixaErro, Cartao, Chips, Entrada, Interruptor, Selecao, Selo } from "./ui";
+import { EscolherImagem, Imagem } from "./imagem";
 
 const PUBLICOS = ["Toda a igreja", "Jovens", "Casais", "Mulheres", "Homens", "Kids", "Liderança"];
 
@@ -87,13 +88,13 @@ export function EditorEvento({ id, inicial, situacao }: { id: string | null; ini
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[2_1_520px] flex-col gap-6">
           <Secao titulo="Informações" id="sec-info">
+            <EscolherImagem valor={imagemDoEvento(d)} aoMudar={(v) => set({ capa: v })} />
             <Campo rotulo="Nome do evento">{(cid) => <Entrada id={cid} value={d.titulo} onChange={(e) => set({ titulo: e.target.value })} placeholder="Ex.: Acampamento de Jovens" />}</Campo>
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-semibold text-texto-2">Público</span>
               <Chips rotulo="Público" valor={d.publico} aoMudar={(v) => set({ publico: v })} opcoes={PUBLICOS.map((p) => ({ valor: p, nome: p }))} />
             </div>
             <Campo rotulo="Descrição">{(cid) => <AreaTexto id={cid} value={d.descricao} onChange={(e) => set({ descricao: e.target.value })} />}</Campo>
-            <Aviso tom="info">Capa do evento: em breve. Sem imagem, o app usa as cores da igreja.</Aviso>
           </Secao>
 
           <Secao titulo="Data e local" id="sec-data">
@@ -196,14 +197,14 @@ export function EditorEvento({ id, inicial, situacao }: { id: string | null; ini
 
         <aside className="sticky top-6 flex min-w-0 flex-[1_1_300px] flex-col gap-3" aria-label="Como aparece no app">
           <h2 className="text-[15px] font-semibold text-texto-2">Como aparece no app</h2>
-          <div className="cartao flex flex-col gap-1 p-4">
-            <span className="text-[13px] font-semibold text-tint">{d.publico} · inscrições abertas</span>
+          <div className="cartao flex flex-col gap-1 overflow-hidden p-4">
+            <Imagem valor={imagemDoEvento(d)} className="-mx-4 -mt-4 mb-3 aspect-[1.15] w-[calc(100%+2rem)] max-w-none" />
             <span className="text-[17px] leading-[22px] font-semibold">{d.titulo || "Nome do evento"}</span>
-            <span className="text-[15px] text-texto-2">{intervalo(d.inicio, d.fim, fuso)} · {d.local || "Local"}</span>
+            <span className="text-[15px] text-texto-2">{intervalo(d.inicio, d.fim, fuso)}, {d.local || "Local"}</span>
             <div className="mt-3 flex items-center justify-between gap-3">
               <span className="numeros text-[17px] font-semibold">{precoAtual > 0 ? reais(precoAtual) : "Gratuito"}</span>
               <span className="inline-flex min-h-9 items-center rounded-full bg-primaria px-4 text-[15px] font-semibold text-sobre-primaria" aria-hidden>
-                {d.exigeInscricao ? "Inscrever-se" : "Ver na Agenda"}
+                {d.exigeInscricao ? "Quero ir" : "Ver na Agenda"}
               </span>
             </div>
           </div>

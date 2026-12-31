@@ -23,7 +23,7 @@ function VisaoGeral() {
     <div className="flex flex-col gap-6">
       <Cabecalho
         titulo="Visão geral"
-        subtitulo={`${nomeMes.charAt(0).toUpperCase()}${nomeMes.slice(1)}${repo.modo === "demo" ? " · dados de exemplo" : ""}`}
+        subtitulo={`${nomeMes.charAt(0).toUpperCase()}${nomeMes.slice(1)}`}
         acoes={
           <>
             {pessoa?.papeis.some((p) => ["pastor", "secretaria", "comunicacao", "admin"].includes(p)) ? (

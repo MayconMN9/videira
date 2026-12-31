@@ -1,4 +1,4 @@
-/** Abas na web (para testar no navegador): barra flutuante com ícone e nome, no estilo do app. */
+/** Abas na web (para testar no navegador): barra simples com ícone e nome. */
 import { useQuery } from "@tanstack/react-query";
 import { TabList, TabSlot, TabTrigger, type TabTriggerSlotProps, Tabs } from "expo-router/ui";
 import { Pressable, Text, View } from "react-native";
@@ -15,7 +15,7 @@ function BotaoAba({ titulo, icone, badge = 0, isFocused, ref: _ref, ...props }: 
       accessibilityRole="tab"
       accessibilityState={{ selected: Boolean(isFocused) }}
       accessibilityLabel={badge ? `${titulo}, ${badge} novos` : titulo}
-      style={{ flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 2, borderRadius: 999, backgroundColor: isFocused ? c.tintSoft : "transparent" }}
+      style={{ flex: 1, maxWidth: 120, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 3 }}
     >
       <View>
         <Icone ios="" android={icone} tamanho={24} cor={cor} />
@@ -39,9 +39,8 @@ export default function AbasWeb() {
       <TabSlot />
       <TabList
         style={{
-          position: "absolute", left: 12, right: 12, bottom: 12, maxWidth: 520, alignSelf: "center", marginHorizontal: "auto",
-          flexDirection: "row", gap: 4, padding: 6, borderRadius: 999, backgroundColor: c.bgElevated,
-          borderWidth: 1, borderColor: c.separator, boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+          position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", justifyContent: "center", paddingTop: 8, paddingBottom: 12,
+          backgroundColor: c.bgBase, borderTopWidth: 1, borderTopColor: c.separator,
         }}
       >
         <TabTrigger name="(inicio)" href="/" asChild>

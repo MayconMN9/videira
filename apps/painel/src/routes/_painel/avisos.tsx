@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { podeEnviarAviso, quando, type NovoAviso, type TipoAviso } from "@videira/dados";
+import { imagemDoAviso, podeEnviarAviso, quando, sugerirArte, type NovoAviso } from "@videira/dados";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { AreaTexto, Aviso, Botao, Cabecalho, CaixaErro, Campo, Carregando, Entrada, Folha, Segmentado, Selecao, Selo, Vazio } from "@/componentes/ui";
+import { AreaTexto, Aviso, Botao, Cabecalho, CaixaErro, Campo, Carregando, Entrada, Folha, Interruptor, Selecao, Vazio } from "@/componentes/ui";
+import { EscolherImagem, Imagem } from "@/componentes/imagem";
 import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { useSessao } from "@/lib/sessao";
 
@@ -11,9 +12,6 @@ export const Route = createFileRoute("/_painel/avisos")({
   validateSearch: (s: Record<string, unknown>): { novo?: boolean } => ({ novo: s.novo === true || s.novo === "true" ? true : undefined }),
   component: Avisos,
 });
-
-const TOM = { informativo: "info", importante: "atencao", urgente: "erro" } as const;
-const NOME = { informativo: "Informativo", importante: "Importante", urgente: "Urgente" } as const;
 
 function Avisos() {
   const repo = useRepo();
@@ -24,21 +22,19 @@ function Avisos() {
     <div className="flex flex-col gap-6">
       <Cabecalho
         titulo="Avisos"
-        subtitulo={`O que a igreja vê no Início do app${repo.modo === "demo" ? " · dados de exemplo" : ""}`}
+        subtitulo="O que a igreja vê no Início do app"
         acoes={<Botao variante="primaria" onClick={() => void navegar({ search: { novo: true } })}><Plus className="size-4" aria-hidden />Novo aviso</Botao>}
       />
       {lista.error ? <CaixaErro erro={lista.error} /> : null}
       {lista.isLoading ? <Carregando /> : lista.data?.length ? (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        <ul className="m-0 grid list-none gap-x-6 gap-y-10 p-0 sm:grid-cols-2 xl:grid-cols-3">
           {lista.data.map((a) => (
-            <li key={a.id} className="cartao flex flex-col gap-1 p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Selo tom={TOM[a.tipo]}>{NOME[a.tipo]}</Selo>
-                <span className="text-[13px] text-texto-2">{a.publico === "todos" ? "Toda a igreja" : a.publico === "celula" ? "Uma célula" : a.grupo}</span>
-              </div>
-              <h2 className="text-[17px] font-semibold">{a.titulo}</h2>
-              <p className="text-[15px]">{a.texto}</p>
-              <p className="text-[13px] text-texto-2">{a.origem ?? a.autorNome} · {quando(a.publicadoEm, repo.agora())}</p>
+            <li key={a.id} className="flex flex-col">
+              <Imagem valor={imagemDoAviso(a)} className="aspect-[16/10] w-full rounded-xl" />
+              {a.tipo === "urgente" ? <p className="mt-3 text-[13px] font-semibold text-erro">Urgente</p> : null}
+              <h2 className="mt-3 text-[20px] leading-[26px] font-semibold">{a.titulo}</h2>
+              <p className="mt-1 line-clamp-3 text-[15px]">{a.texto}</p>
+              <p className="mt-2 text-[13px] text-texto-2">Para {a.publico === "todos" ? "toda a igreja" : a.publico === "celula" ? "uma célula" : a.grupo}, {quando(a.publicadoEm, repo.agora())}</p>
             </li>
           ))}
         </ul>
@@ -57,9 +53,11 @@ function NovoAvisoFolha({ aberta, aoFechar }: { aberta: boolean; aoFechar: () =>
   const [a, setA] = useState<NovoAviso>({ tipo: "importante", titulo: "", texto: "", publico: "todos", celulaId: null, grupo: null, eventoId: null });
   const [erro, setErro] = useState<string | null>(null);
   const alcance = useQuery({ queryKey: ["alcance", a.publico, a.celulaId, a.grupo], queryFn: () => repo.alcanceDoAviso(a.publico, a.celulaId, a.grupo), enabled: aberta });
+  // Enquanto ninguém escolhe, a ilustração acompanha o texto.
+  const imagem = a.imagem ?? `arte:${sugerirArte(`${a.titulo} ${a.texto}`, a.publico)}`;
   const set = (x: Partial<NovoAviso>) => setA((v) => ({ ...v, ...x }));
   const enviar = useMutation({
-    mutationFn: () => repo.enviarAviso(a),
+    mutationFn: () => repo.enviarAviso({ ...a, imagem }),
     onSuccess: () => {
       void recarregar();
       setA({ tipo: "importante", titulo: "", texto: "", publico: "todos", celulaId: null, grupo: null, eventoId: null });
@@ -74,15 +72,13 @@ function NovoAvisoFolha({ aberta, aoFechar }: { aberta: boolean; aoFechar: () =>
       aberta={aberta}
       aoFechar={aoFechar}
       titulo="Novo aviso"
-      descricao="Aparece no Início do app e chega como notificação para quem deixou ligado."
-      rodape={<Botao variante="primaria" onClick={() => enviar.mutate()} disabled={enviar.isPending || !a.titulo.trim() || !a.texto.trim()}>Enviar{alcance.data !== undefined ? ` para ${alcance.data} pessoas` : ""}</Botao>}
+      descricao="Aparece no Início do app."
+      rodape={<Botao variante="primaria" onClick={() => enviar.mutate()} disabled={enviar.isPending || !decisao.pode || !a.titulo.trim() || !a.texto.trim()}>Enviar{alcance.data !== undefined ? ` para ${alcance.data} pessoas` : ""}</Botao>}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-texto-2">Tipo</span>
-          <Segmentado rotulo="Tipo" valor={a.tipo} aoMudar={(v: TipoAviso) => set({ tipo: v })} opcoes={[{ valor: "informativo", nome: "Informativo" }, { valor: "importante", nome: "Importante" }, { valor: "urgente", nome: "Urgente" }]} />
-          <p className="text-[13px] text-texto-2">Urgente toca mesmo no modo silencioso. Use só para mudança de última hora.</p>
-        </div>
+        <EscolherImagem valor={imagem} aoMudar={(v) => set({ imagem: v })} />
+        <Campo rotulo="Título">{(cid) => <Entrada id={cid} maxLength={70} value={a.titulo} onChange={(e) => set({ titulo: e.target.value })} />}</Campo>
+        <Campo rotulo="Texto">{(cid) => <AreaTexto id={cid} maxLength={400} value={a.texto} onChange={(e) => set({ texto: e.target.value })} />}</Campo>
         <Campo rotulo="Para quem">
           {(cid) => (
             <Selecao id={cid} value={a.publico === "celula" ? `celula:${a.celulaId}` : a.publico === "grupo" ? `grupo:${a.grupo}` : "todos"} onChange={(e) => {
@@ -101,8 +97,6 @@ function NovoAvisoFolha({ aberta, aoFechar }: { aberta: boolean; aoFechar: () =>
             </Selecao>
           )}
         </Campo>
-        <Campo rotulo="Título" ajuda="Até 60 letras.">{(cid) => <Entrada id={cid} maxLength={60} value={a.titulo} onChange={(e) => set({ titulo: e.target.value })} />}</Campo>
-        <Campo rotulo="Texto">{(cid) => <AreaTexto id={cid} value={a.texto} onChange={(e) => set({ texto: e.target.value })} />}</Campo>
         <Campo rotulo="Ligar a um evento (opcional)">
           {(cid) => (
             <Selecao id={cid} value={a.eventoId ?? ""} onChange={(e) => set({ eventoId: e.target.value || null })}>
@@ -111,6 +105,7 @@ function NovoAvisoFolha({ aberta, aoFechar }: { aberta: boolean; aoFechar: () =>
             </Selecao>
           )}
         </Campo>
+        {sessao?.pessoa.papeis.includes("pastor") ? <Interruptor rotulo="É urgente" ajuda="Só para mudança de última hora. Aparece primeiro no Início." marcado={a.tipo === "urgente"} aoMudar={(v) => set({ tipo: v ? "urgente" : "importante" })} /> : null}
         {!decisao.pode && "motivo" in decisao && decisao.motivo ? <Aviso tom="atencao">{decisao.motivo}</Aviso> : null}
         {erro ? <CaixaErro erro={new Error(erro)} /> : null}
       </div>

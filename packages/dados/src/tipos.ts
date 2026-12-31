@@ -247,6 +247,7 @@ export interface Evento {
   id: Id;
   igrejaId: Id;
   titulo: string;
+  capa?: string | null;
   publico: string;
   descricao: string;
   inicio: MomentoISO;
@@ -300,6 +301,8 @@ export interface Aviso {
   igrejaId: Id;
   tipo: TipoAviso;
   titulo: string;
+  /** "arte:<nome>" ou o endereço da foto. Vazio: o app escolhe a ilustração pelo texto. */
+  imagem?: string | null;
   texto: string;
   publico: PublicoAviso;
   celulaId: Id | null;

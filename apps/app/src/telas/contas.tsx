@@ -45,7 +45,7 @@ export function ContasAPagar() {
     <Tela>
       {feito ? <Nota tom="sucesso">{feito}</Nota> : null}
       {q.isLoading ? <Carregando /> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : grupos.length ? grupos.map((g) => (
-        <Secao key={g.nome} titulo={`${g.nome} · ${reais(g.itens.reduce((s, l) => s + l.valor, 0))}`}>
+        <Secao key={g.nome} titulo={`${g.nome}: ${reais(g.itens.reduce((s, l) => s + l.valor, 0))}`}>
           <View style={{ gap: 10 }}>
             {g.itens.map((l) => {
               const p = prazoDaConta(l, hoje);
@@ -83,7 +83,7 @@ export function ContasAPagar() {
           </View>
         </Secao>
       )) : <Vazio titulo="Nenhuma conta em aberto" />}
-      <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>
+      <Texto estilo="footnote" cor="labelSecondary">
         Para lançar uma conta, parcelar ou reajustar uma conta mensal, use o painel.
       </Texto>
     </Tela>
@@ -117,7 +117,7 @@ export function TelaRecibo() {
         <>
           <Cartao>
             <Texto estilo="headline">{r.igreja.nome}</Texto>
-            <Texto estilo="footnote" cor="labelSecondary">CNPJ {r.igreja.cnpj} · {r.igreja.cidade}</Texto>
+            <Texto estilo="footnote" cor="labelSecondary">CNPJ {r.igreja.cnpj}, {r.igreja.cidade}</Texto>
             <Texto estilo="largeTitle" style={{ fontVariant: ["tabular-nums"], marginTop: 12 }}>{reais(r.valor)}</Texto>
             <Texto estilo="subheadline" cor="labelSecondary">{r.extenso}</Texto>
           </Cartao>
@@ -129,7 +129,7 @@ export function TelaRecibo() {
             <Linha titulo="Forma" valor={r.forma} seta={false} />
             <Linha titulo="Número" subtitulo={r.numero} seta={false} ultima />
           </Grupo>
-          {r.familiares.length ? <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>O valor é um só, da família toda. Não é por pessoa.</Texto> : null}
+          {r.familiares.length ? <Texto estilo="footnote" cor="labelSecondary">O valor é um só, da família toda. Não é por pessoa.</Texto> : null}
           <Botao titulo="Salvar ou imprimir em PDF" bloco carregando={baixar.isPending} onPress={() => baixar.mutate()} />
         </>
       ) : null}

@@ -1,15 +1,15 @@
-/** Comunidade: a minha célula, encontrar uma célula e os próximos eventos. */
+/** Comunidade: a minha célula, com um botão só, e encontrar uma célula. */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type Celula, type Encontro, type Evento, diaDataEHora, horaDeHorario, intervalo, mascararTelefone, nomes, plural, primeiroNome } from "@videira/dados";
+import { type Celula, diaDataEHora, horaDeHorario, lerReferencia, mascararTelefone, nomes, plural, primeiroNome } from "@videira/dados";
+import { raio } from "@videira/tokens";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { mensagem, useRecarregar, useRepo } from "@/lib/consultas";
 import { usePessoa } from "@/lib/sessao";
-import { BlocoData, Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, IconeLinha, Kicker, Linha, Nota, Secao, Selo, Tela, Texto, Vazio } from "@/ui";
+import { Botao, Campo, Carregando, Chips, Erro, Icone, IconeLinha, Linha, Nota, Selo, Tela, Texto, Topo, Vazio } from "@/ui";
+import { Imagem } from "@/ui/imagem";
 import { useCores } from "@/ui/tema";
-
-export const depois = (a: string, b: string) => new Date(a).getTime() > new Date(b).getTime();
 
 export function quandoSeEncontra(c: Pick<Celula, "diaSemana" | "horario">) {
   return `${nomes.DIAS_SEM_FEIRA[c.diaSemana]}, ${horaDeHorario(c.horario)}`;
@@ -20,148 +20,59 @@ export function nomesDosLideres(c: Celula) {
   return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n[n.length - 1]}` : (n[0] ?? "");
 }
 
-/** O cartão da célula, com o próximo encontro e o botão de confirmar presença. */
-export function CartaoCelula({ celula, proximo, compacto = false }: { celula: Celula; proximo: Encontro | null; compacto?: boolean }) {
+export function Comunidade() {
   const repo = useRepo();
   const recarregar = useRecarregar();
   const c = useCores();
-  const [erro, setErro] = useState<string | null>(null);
-  const presenca = useMutation({
-    mutationFn: (vou: boolean) => repo.confirmarPresenca((proximo as Encontro).id, vou),
-    onSuccess: () => {
-      setErro(null);
-      void recarregar();
-    },
-    onError: (e) => setErro(mensagem(e)),
-  });
   const pessoa = usePessoa();
+  const q = useQuery({ queryKey: ["minha-celula"], queryFn: () => repo.minhaCelula() });
+  const presenca = useMutation({ mutationFn: (vou: boolean) => repo.confirmarPresenca(q.data?.proximo?.id ?? "", vou), onSuccess: () => void recarregar() });
+  if (q.isLoading) return <Tela><Topo titulo="Comunidade" /><Carregando /></Tela>;
+  if (q.error) return <Tela><Topo titulo="Comunidade" /><Erro erro={q.error} tentarDeNovo={() => q.refetch()} /></Tela>;
+  if (!q.data) {
+    return (
+      <Tela>
+        <Topo titulo="Comunidade" />
+        <Imagem valor="arte:celula" style={{ width: "100%", aspectRatio: 1.3, borderRadius: raio.xl }} />
+        <Texto estilo="title2" style={{ marginTop: 8 }}>Encontre a sua célula</Texto>
+        <Texto cor="labelSecondary">Grupos pequenos que se encontram nas casas para conversar, orar e estudar a Bíblia.</Texto>
+        <Botao titulo="Ver as células" bloco onPress={() => router.push("/comunidade/celulas")} />
+      </Tela>
+    );
+  }
+  const { celula, proximo } = q.data;
   const lidero = Boolean(pessoa && celula.lideres.some((l) => l.id === pessoa.id));
   const local = proximo?.local ?? celula.endereco;
   return (
-    <Cartao>
-      <Kicker icone={<Icone ios="person.3.fill" android="groups" tamanho={16} cor={c.tint} />}>{lidero ? "A célula que você lidera" : "Sua célula"}</Kicker>
-      <Texto estilo="title3">{celula.nome}</Texto>
-      <Texto estilo="subheadline" cor="labelSecondary">
-        {quandoSeEncontra(celula)} · {celula.publico}{lidero ? ` · ${plural(celula.totalMembros, "participante", "participantes")}` : ` · com ${nomesDosLideres(celula)}`}
-      </Texto>
-      {proximo ? (
-        <View style={{ marginTop: 10, gap: 2 }}>
-          <Texto estilo="headline">{diaDataEHora(proximo.inicio)}</Texto>
-          {local ? <Texto estilo="subheadline">{local}</Texto> : null}
-          {proximo.estudoTitulo && !compacto ? <Texto estilo="subheadline" cor="labelSecondary">Estudo: {proximo.estudoTitulo}</Texto> : null}
-          {proximo.estudoResumo && !compacto ? <Texto estilo="footnote" cor="labelSecondary">{proximo.estudoResumo}</Texto> : null}
-          <Texto estilo="footnote" cor="labelSecondary">{plural(proximo.confirmados, "pessoa confirmou", "pessoas confirmaram")}</Texto>
-        </View>
-      ) : (
-        <Texto estilo="subheadline" cor="labelSecondary" style={{ marginTop: 8 }}>Ainda sem encontro marcado.</Texto>
-      )}
-      {lidero ? (
-        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-          <Botao
-            titulo="Fazer a chamada"
-            icone={<Icone ios="checklist" android="checklist" tamanho={18} cor={c.labelOnPrimary} />}
-            onPress={() => router.push("/voce/chamada")}
-          />
-        </View>
-      ) : proximo ? (
-        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-          {proximo.euConfirmei ? (
-            <>
-              <Selo texto="Você confirmou presença" tom="sucesso" />
-              <Botao titulo="Desfazer" variante="simples" carregando={presenca.isPending} onPress={() => presenca.mutate(false)} />
-            </>
-          ) : (
-            <Botao
-              titulo="Confirmar presença"
-              carregando={presenca.isPending}
-              icone={<Icone ios="checkmark" android="check" tamanho={18} cor={c.labelOnPrimary} />}
-              onPress={() => presenca.mutate(true)}
-            />
-          )}
-          {celula.whatsappGrupo && !compacto ? (
-            <Botao
-              titulo="Grupo no WhatsApp"
-              variante="tingida"
-              icone={<Icone ios="message.fill" android="chat" tamanho={18} cor={c.tint} />}
-              onPress={() => Linking.openURL(celula.whatsappGrupo as string)}
-            />
-          ) : null}
-        </View>
-      ) : null}
-      {erro ? <Texto estilo="footnote" cor="statusDanger">{erro}</Texto> : null}
-    </Cartao>
-  );
-}
-
-function SituacaoEvento({ evento, inscrito, agora }: { evento: Evento; inscrito: boolean; agora: string }) {
-  if (inscrito) return <Selo texto="Inscrito" tom="sucesso" />;
-  if (!evento.exigeInscricao) return null;
-  if (evento.inscricoesAte && evento.inscricoesAte < agora.slice(0, 10)) return <Selo texto="Inscrições encerradas" />;
-  return <Selo texto="Inscrições abertas" tom="info" />;
-}
-
-export function LinhaEvento({ evento, inscrito, agora, ultima }: { evento: Evento; inscrito: boolean; agora: string; ultima: boolean }) {
-  return (
-    <Linha
-      titulo={evento.titulo}
-      subtitulo={
-        <View style={{ gap: 4, alignItems: "flex-start" }}>
-          <Texto estilo="footnote" cor="labelSecondary">{intervalo(evento.inicio, evento.fim)} · {evento.local}</Texto>
-          <SituacaoEvento evento={evento} inscrito={inscrito} agora={agora} />
-        </View>
-      }
-      inicio={<BlocoData momento={evento.inicio} mes />}
-      ultima={ultima}
-      onPress={() => router.push({ pathname: "/evento/[id]", params: { id: evento.id } })}
-    />
-  );
-}
-
-export function Comunidade() {
-  const repo = useRepo();
-  const agora = repo.agora();
-  const celula = useQuery({ queryKey: ["minha-celula"], queryFn: () => repo.minhaCelula() });
-  const eventos = useQuery({ queryKey: ["eventos"], queryFn: () => repo.eventos() });
-  const ingressos = useQuery({ queryKey: ["meus-ingressos"], queryFn: () => repo.meusIngressos() });
-  const inscritoEm = new Set((ingressos.data ?? []).map((i) => i.evento.id));
-  const futuros = (eventos.data ?? []).filter((e) => depois(e.fim, agora));
-  const ativos = (ingressos.data ?? []).filter((i) => depois(i.evento.fim, agora)).length;
-  return (
     <Tela>
-      {celula.isLoading ? <Carregando /> : celula.error ? <Erro erro={celula.error} tentarDeNovo={() => celula.refetch()} /> : celula.data ? (
-        <CartaoCelula celula={celula.data.celula} proximo={celula.data.proximo} />
-      ) : (
-        <Cartao>
-          <Texto estilo="headline">Você ainda não está numa célula</Texto>
-          <Texto estilo="subheadline" cor="labelSecondary">Grupos pequenos que se encontram nas casas durante a semana, para conversar, orar e estudar a Bíblia juntos.</Texto>
-          <Botao titulo="Encontrar uma célula" style={{ alignSelf: "flex-start", marginTop: 8 }} onPress={() => router.push("/comunidade/celulas")} />
-        </Cartao>
-      )}
-      {celula.data ? <Botao titulo="Conhecer outras células" variante="simples" style={{ alignSelf: "flex-start" }} onPress={() => router.push("/comunidade/celulas")} /> : null}
-
-      {ativos ? (
-        <Grupo>
-          <Linha
-            titulo="Meus ingressos"
-            inicio={<IconeLinha ios="ticket.fill" android="confirmation_number" tom="magenta" />}
-            contador={ativos}
-            ultima
-            onPress={() => router.push("/ingressos")}
-          />
-        </Grupo>
-      ) : null}
-
-      <Secao titulo="Próximos eventos">
-        {eventos.isLoading ? <Carregando /> : eventos.error ? <Erro erro={eventos.error} tentarDeNovo={() => eventos.refetch()} /> : futuros.length ? (
-          <Grupo>
-            {futuros.map((e, i) => (
-              <LinhaEvento key={e.id} evento={e} inscrito={inscritoEm.has(e.id)} agora={agora} ultima={i === futuros.length - 1} />
-            ))}
-          </Grupo>
-        ) : (
-          <Vazio titulo="Nenhum evento marcado" texto="Quando a igreja publicar um evento, ele aparece aqui." />
-        )}
-      </Secao>
+      <Topo titulo={celula.nome} />
+      <Imagem valor="arte:celula" style={{ width: "100%", aspectRatio: 1.6, borderRadius: raio.xl }} />
+      {proximo ? (
+        <View style={{ gap: 16, marginTop: 4 }}>
+          <View style={{ gap: 4 }}>
+            <Texto estilo="title2">{diaDataEHora(proximo.inicio)}</Texto>
+            {local ? <Texto cor="labelSecondary">{local.replace(" · ", ", ")}</Texto> : null}
+          </View>
+          {lidero ? (
+            <Botao titulo="Fazer a chamada" bloco onPress={() => router.push("/voce/chamada")} />
+          ) : proximo.euConfirmei ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50 }}>
+              <Icone ios="checkmark.circle.fill" android="check_circle" tamanho={28} cor={c.tint} />
+              <Texto estilo="headline" style={{ flex: 1 }}>Presença confirmada</Texto>
+              <Botao titulo="Não vou mais" variante="simples" carregando={presenca.isPending} onPress={() => presenca.mutate(false)} />
+            </View>
+          ) : (
+            <Botao titulo="Eu vou" bloco carregando={presenca.isPending} onPress={() => presenca.mutate(true)} />
+          )}
+          {presenca.error ? <Texto estilo="footnote" cor="statusDanger">{mensagem(presenca.error)}</Texto> : null}
+        </View>
+      ) : <Texto cor="labelSecondary">Ainda sem encontro marcado.</Texto>}
+      <View style={{ marginTop: 4 }}>
+        {proximo?.estudoTitulo ? <Linha titulo={proximo.estudoTitulo} subtitulo={proximo.estudoResumo ? `Estudo: ${proximo.estudoResumo.split("·")[0]?.trim()}` : "Estudo da semana"} inicio={<IconeLinha ios="book" android="menu_book" />} onPress={() => { const r = lerReferencia(proximo.estudoResumo?.split("·")[0]?.trim() ?? ""); router.push(r ? { pathname: "/biblia/[ref]", params: { ref: r.capitulo } } : "/biblia"); }} /> : null}
+        {proximo ? <Linha titulo={plural(proximo.confirmados, "pessoa confirmou", "pessoas confirmaram")} subtitulo={`Líderes: ${nomesDosLideres(celula)}`} inicio={<IconeLinha ios="person.2" android="group" />} /> : null}
+        {celula.whatsappGrupo ? <Linha titulo="Grupo no WhatsApp" inicio={<IconeLinha ios="message" android="chat" />} onPress={() => Linking.openURL(celula.whatsappGrupo as string)} /> : null}
+        <Linha titulo="Outras células" inicio={<IconeLinha ios="map" android="explore" />} ultima onPress={() => router.push("/comunidade/celulas")} />
+      </View>
     </Tela>
   );
 }
@@ -189,7 +100,7 @@ export function AcharCelula() {
   });
   return (
     <Tela>
-      <Texto cor="labelSecondary" style={{ paddingHorizontal: 4 }}>
+      <Texto cor="labelSecondary">
         Grupos pequenos que se encontram nas casas durante a semana. Escolha uma e o líder chama você no WhatsApp.
       </Texto>
       <Chips
@@ -203,11 +114,11 @@ export function AcharCelula() {
         lista.data.map((cel) => {
           const minha = pessoa?.celulaId === cel.id;
           return (
-            <Cartao key={cel.id}>
+            <View key={cel.id} style={{ gap: 2, paddingBottom: 22, borderBottomWidth: 1, borderBottomColor: c.separator }}>
               <Texto estilo="headline">{cel.nome}</Texto>
-              <Texto estilo="subheadline">{quandoSeEncontra(cel)} · {cel.bairro}</Texto>
+              <Texto estilo="subheadline">{quandoSeEncontra(cel)}, {cel.bairro}</Texto>
               <Texto estilo="footnote" cor="labelSecondary">
-                {cel.publico} · com {nomesDosLideres(cel)} · {plural(cel.totalMembros, "participante", "participantes")}
+                {cel.publico}, com {nomesDosLideres(cel)}
               </Texto>
               <View style={{ marginTop: 10, gap: 10 }}>
                 {minha ? (
@@ -239,7 +150,7 @@ export function AcharCelula() {
                 )}
                 {erro?.id === cel.id ? <Texto estilo="footnote" cor="statusDanger">{erro.texto}</Texto> : null}
               </View>
-            </Cartao>
+            </View>
           );
         })
       ) : (

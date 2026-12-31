@@ -21,6 +21,7 @@
         "@react-native-async-storage/async-storage": "2.2.0",
         "@supabase/supabase-js": "^2.119.1",
         "@tanstack/react-query": "^5.108.0",
+        "@videira/artes": "workspace:*",
         "@videira/dados": "workspace:*",
         "@videira/tokens": "workspace:*",
         "expo": "~58.0.26",
@@ -69,6 +70,7 @@
         "@tanstack/react-query": "^5.108.0",
         "@tanstack/react-router": "1.170.46",
         "@tanstack/react-start": "1.169.5",
+        "@videira/artes": "workspace:*",
         "@videira/dados": "workspace:*",
         "@videira/tokens": "workspace:*",
         "clsx": "^2.1.1",
@@ -88,6 +90,10 @@
         "typescript": "~6.0.3",
         "vite": "^8.3.8",
       },
+    },
+    "packages/artes": {
+      "name": "@videira/artes",
+      "version": "0.1.0",
     },
     "packages/dados": {
       "name": "@videira/dados",
@@ -688,6 +694,8 @@
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.0", "", {}, "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="],
 
     "@videira/app": ["@videira/app@workspace:apps/app"],
+
+    "@videira/artes": ["@videira/artes@workspace:packages/artes"],
 
     "@videira/dados": ["@videira/dados@workspace:packages/dados"],
 

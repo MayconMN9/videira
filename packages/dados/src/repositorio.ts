@@ -179,6 +179,7 @@ export interface DadosPessoa {
 
 export interface DadosEvento {
   titulo: string;
+  capa?: string | null;
   publico: string;
   descricao: string;
   inicio: MomentoISO;
@@ -215,6 +216,7 @@ export interface ResultadoCheckIn {
 export interface NovoAviso {
   tipo: TipoAviso;
   titulo: string;
+  imagem?: string | null;
   texto: string;
   publico: PublicoAviso;
   celulaId?: Id | null;
@@ -305,6 +307,8 @@ export interface Repositorio {
   salvarChamada(encontroId: Id, presentes: Id[], visitantes: { nome: string; telefone?: string }[]): Promise<void>;
 
   alcanceDoAviso(publico: PublicoAviso, celulaId?: Id | null, grupo?: string | null): Promise<number>;
+  /** Guarda a foto de um aviso ou evento e devolve o que gravar em "imagem" ou "capa". */
+  enviarImagem(arquivo: { nome: string; tipo: string; dados: Blob | string }): Promise<string>;
   enviarAviso(aviso: NovoAviso): Promise<Aviso>;
 
   // Painel

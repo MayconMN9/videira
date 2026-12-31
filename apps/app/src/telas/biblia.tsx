@@ -9,10 +9,11 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Platform, Pressable, ScrollView, Share, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
 import { mensagem, useRepo } from "@/lib/consultas";
-import { Botao, Campo, Carregando, Cartao, Erro, Grupo, Icone, IconeLinha, Kicker, Linha, Nota, Secao, Segmentado, Tela, Texto } from "@/ui";
-import { SERIF, useCores } from "@/ui/tema";
+import { Botao, Carregando, Erro, Icone, Nota, Secao, Segmentado, Tela, Texto, Topo, useSuperficie } from "@/ui";
+import { Imagem } from "@/ui/imagem";
+import { SERIF, SERIF_FORTE, useCores } from "@/ui/tema";
 
 const CHAVE_ULTIMO = "videira-biblia-ultimo";
 const CHAVE_LEITURA = "videira-biblia-leitura";
@@ -36,7 +37,8 @@ export function BibliaInicio() {
   const [busca, setBusca] = useState("");
   const [erroBusca, setErroBusca] = useState<string | null>(null);
   const [ultimo, setUltimo] = useState<string | null>(null);
-  const versiculo = useQuery({ queryKey: ["versiculo"], queryFn: () => repo.versiculoDoDia() });
+  const fundo = useSuperficie();
+  const continuar = ultimo && abrirReferencia(ultimo) ? ultimo : null;
   const marcadores = useQuery({ queryKey: ["marcadores"], queryFn: () => repo.marcadores() });
   useEffect(() => {
     AsyncStorage.getItem(CHAVE_ULTIMO).then(setUltimo).catch(() => undefined);
@@ -54,80 +56,66 @@ export function BibliaInicio() {
 
   return (
     <Tela>
-      {versiculo.data ? (
-        <Pressable onPress={() => router.push({ pathname: "/biblia/[ref]", params: { ref: versiculo.data?.capitulo ?? "PSA.23" } })} accessibilityRole="button" accessibilityHint="Abre o capítulo">
-          <Cartao>
-            <Kicker icone={<Icone ios="sun.max.fill" android="wb_sunny" tamanho={16} cor={c.tint} />}>Versículo do dia</Kicker>
-            <Texto estilo="verseFeature">“{versiculo.data.texto}”</Texto>
-            <Texto estilo="footnote" cor="labelSecondary" style={{ marginTop: 6 }}>{versiculo.data.referencia} · {versiculo.data.versao}</Texto>
-          </Cartao>
-        </Pressable>
-      ) : null}
-
-      {ultimo && abrirReferencia(ultimo) ? (
-        <Grupo>
-          <Linha
-            titulo={`Continuar: ${tituloDoCapitulo(ultimo)}`}
-            inicio={<IconeLinha ios="bookmark.fill" android="bookmark" />}
-            ultima
-            onPress={() => router.push({ pathname: "/biblia/[ref]", params: { ref: ultimo } })}
-          />
-        </Grupo>
-      ) : null}
-
-      <View style={{ gap: 8 }}>
-        <Campo
-          rotulo="Ir para"
-          placeholder="Ex.: João 3.16"
+      <Topo titulo="Bíblia" />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderRadius: 999, paddingHorizontal: 18, backgroundColor: fundo }}>
+        <Icone ios="magnifyingglass" android="search" tamanho={22} cor={c.labelSecondary} />
+        <TextInput
+          accessibilityLabel="Ir para uma passagem"
+          placeholder="João 3.16"
+          placeholderTextColor={c.labelTertiary}
           value={busca}
-          onChangeText={setBusca}
+          onChangeText={(t) => { setBusca(t); setErroBusca(null); }}
           returnKeyType="go"
           autoCorrect={false}
           onSubmitEditing={() => abrir(busca)}
-          erro={erroBusca}
+          style={{ flex: 1, minHeight: 52, fontSize: 17, color: c.labelPrimary, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}) }}
         />
-        <Botao titulo="Abrir" variante="tingida" disabled={!busca.trim()} style={{ alignSelf: "flex-start" }} onPress={() => abrir(busca)} />
+        {busca.trim() ? <Pressable onPress={() => abrir(busca)} accessibilityRole="button" accessibilityLabel="Abrir" hitSlop={10}><Icone ios="arrow.right" android="arrow_forward" tamanho={24} cor={c.tint} /></Pressable> : null}
       </View>
+      {erroBusca ? <Texto estilo="footnote" cor="statusDanger">{erroBusca}</Texto> : null}
+
+      <Pressable
+        onPress={() => router.push({ pathname: "/biblia/[ref]", params: { ref: continuar ?? "PSA.23" } })}
+        accessibilityRole="button"
+        style={({ pressed }) => ({ marginTop: 8, opacity: pressed ? 0.85 : 1 })}
+      >
+        <Imagem valor="arte:palavra" style={{ width: "100%", aspectRatio: 1.9, borderRadius: raio.xl }} />
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14 }}>
+          <View style={{ flex: 1 }}>
+            <Texto estilo="subheadline" cor="labelSecondary">{ultimo && continuar ? "Continuar a leitura" : "Leitura de hoje"}</Texto>
+            <Text style={{ fontFamily: SERIF_FORTE, fontSize: 24, lineHeight: 32, color: c.labelPrimary }}>{tituloDoCapitulo(continuar ?? "PSA.23")}</Text>
+          </View>
+          <Icone ios="arrow.right" android="arrow_forward" tamanho={26} cor={c.tint} />
+        </View>
+      </Pressable>
 
       {marcadores.data?.length ? (
-        <Secao titulo="Meus marcadores">
-          <Grupo>
-            {marcadores.data.slice(0, 8).map((m, i, lista) => (
-              <Linha
-                key={m.id}
-                titulo={m.referencia}
-                subtitulo={m.texto}
-                inicio={<View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: corDoMarcador(m.cor), borderWidth: 1, borderColor: c.separator }} />}
-                ultima={i === lista.length - 1}
-                onPress={() => abrir(m.referencia)}
-              />
+        <Secao titulo="Marcados">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+            {marcadores.data.slice(0, 8).map((m) => (
+              <Pressable key={m.id} onPress={() => abrir(m.referencia)} accessibilityRole="button" style={({ pressed }) => ({ width: 230, minHeight: 130, borderRadius: raio.lg, padding: 16, justifyContent: "space-between", gap: 10, backgroundColor: corDoMarcador(m.cor), opacity: pressed ? 0.8 : 1 })}>
+                <Text numberOfLines={3} style={{ fontFamily: SERIF, fontSize: 17, lineHeight: 25, color: c.labelPrimary }}>{m.texto}</Text>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: c.labelPrimary }}>{m.referencia}</Text>
+              </Pressable>
             ))}
-          </Grupo>
+          </ScrollView>
         </Secao>
       ) : null}
 
       <Secao titulo="Livros">
-        <Segmentado
-          rotulo="Testamento"
-          valor={testamento}
-          aoMudar={setTestamento}
-          opcoes={[{ valor: "antigo", nome: "Antigo Testamento" }, { valor: "novo", nome: "Novo Testamento" }]}
-        />
-        <Grupo style={{ marginTop: 8 }}>
-          {LIVROS.filter((l) => l.testamento === testamento).map((l, i, lista) => (
-            <Linha
+        <Segmentado rotulo="Testamento" valor={testamento} aoMudar={setTestamento} opcoes={[{ valor: "antigo", nome: "Antigo" }, { valor: "novo", nome: "Novo" }]} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {LIVROS.filter((l) => l.testamento === testamento).map((l) => (
+            <Pressable
               key={l.codigo}
-              titulo={l.nome}
-              valor={l.capitulos === 1 ? "1 capítulo" : `${l.capitulos} capítulos`}
-              ultima={i === lista.length - 1}
-              onPress={() =>
-                l.capitulos === 1
-                  ? router.push({ pathname: "/biblia/[ref]", params: { ref: `${l.codigo}.1` } })
-                  : router.push({ pathname: "/biblia/livro/[codigo]", params: { codigo: l.codigo } })
-              }
-            />
+              accessibilityRole="button"
+              onPress={() => (l.capitulos === 1 ? router.push({ pathname: "/biblia/[ref]", params: { ref: `${l.codigo}.1` } }) : router.push({ pathname: "/biblia/livro/[codigo]", params: { codigo: l.codigo } }))}
+              style={({ pressed }) => ({ width: "50%", minHeight: 50, justifyContent: "center", opacity: pressed ? 0.5 : 1 })}
+            >
+              <Texto numberOfLines={1}>{l.nome}</Texto>
+            </Pressable>
           ))}
-        </Grupo>
+        </View>
       </Secao>
     </Tela>
   );
@@ -142,7 +130,7 @@ export function Livro() {
     <>
       <Stack.Screen options={{ title: l.nome }} />
       <Tela>
-        <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 4 }}>Escolha o capítulo</Texto>
+        <Texto estilo="footnote" cor="labelSecondary">Escolha o capítulo</Texto>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {Array.from({ length: l.capitulos }, (_, i) => i + 1).map((n) => (
             <Pressable
@@ -152,7 +140,7 @@ export function Livro() {
               onPress={() => router.push({ pathname: "/biblia/[ref]", params: { ref: `${l.codigo}.${n}` } })}
               style={({ pressed }) => ({
                 width: 56, height: 56, borderRadius: raio.md, alignItems: "center", justifyContent: "center",
-                backgroundColor: pressed ? c.tintSoft : c.bgElevated,
+                backgroundColor: pressed ? c.tintSoft : c.fillControl,
               })}
             >
               <Text style={{ fontSize: 17, fontWeight: "600", color: c.labelPrimary, fontVariant: ["tabular-nums"] }}>{n}</Text>

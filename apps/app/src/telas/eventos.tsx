@@ -1,24 +1,26 @@
 /** Eventos: página do evento com inscrição, meu ingresso (QR), lista de ingressos e o check-in da equipe. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  type Inscricao, type ResultadoCheckIn, dataCurta, dataISO, fazCheckIn, hora, intervalo, plural, reais,
+  type Inscricao, type ResultadoCheckIn, dataCurta, dataISO, fazCheckIn, hora, imagemDoEvento, intervalo, plural, reais,
 } from "@videira/dados";
 import { raio } from "@videira/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Stack, router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, Pressable, Share, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { usePessoa, useSessao } from "@/lib/sessao";
 import {
-  BlocoData, Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, Interruptor, Kicker, Linha, Nota, Segmentado, Selo, Tela, Texto, Vazio,
+  BlocoData, Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, Interruptor, Linha, Nota, Segmentado, Selo, Tela, Texto, Vazio,
 } from "@/ui";
-import { useCores } from "@/ui/tema";
+import { Imagem } from "@/ui/imagem";
+import { SERIF_FORTE, useCores } from "@/ui/tema";
 import { QrDoPix } from "./contribuir";
+import { VoltarSobreImagem } from "./inicio";
 
 function SituacaoIngresso({ i }: { i: Inscricao }) {
   if (i.checkInEm) return <Selo texto={`Entrou às ${hora(i.checkInEm)}`} tom="sucesso" />;
@@ -39,6 +41,8 @@ export function EventoDetalhe() {
   const q = useQuery({ queryKey: ["evento", id, sessao?.pessoa.id ?? null], queryFn: () => repo.evento(id) });
   const [respostas, setRespostas] = useState<Record<string, string>>({});
   const [aceitoSaude, setAceitoSaude] = useState(false);
+  const [preenchendo, setPreenchendo] = useState(false);
+  const baixo = useSafeAreaInsets().bottom;
   const [erro, setErro] = useState<string | null>(null);
   const inscrever = useMutation({
     mutationFn: () => repo.inscrever(id, respostas),
@@ -64,112 +68,92 @@ export function EventoDetalhe() {
   const faltaResposta = e.perguntas.some((p) => !p.sensivel && p.tipo === "lista" && !respostas[p.id]);
   const quando = `${intervalo(e.inicio, e.fim)}, ${hora(e.inicio)}`;
 
-  return (
-    <>
-      <Stack.Screen options={{ title: "Evento" }} />
-      <Tela>
-        <View style={{ gap: 4, paddingHorizontal: 4 }}>
-          <Kicker cor="accentMagenta">{e.publico}</Kicker>
-          <Texto estilo="title1">{e.titulo}</Texto>
-        </View>
-        <Grupo>
-          <Linha titulo={quando} inicio={<Icone ios="calendar" android="calendar_month" cor={c.tint} />} />
-          <Linha
-            titulo={e.local}
-            subtitulo={e.endereco ?? (minhaInscricao ? undefined : "O endereço completo aparece para quem se inscreve.")}
-            inicio={<Icone ios="mappin.and.ellipse" android="location_on" cor={c.tint} />}
-            onPress={e.endereco ? () => Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(e.endereco as string)}`) : undefined}
-          />
-          {e.exigeInscricao ? (
-            <Linha
-              titulo={preco ? `${reais(preco)}${lote?.nome ? ` · ${lote.nome}` : ""}` : "Gratuito"}
-              subtitulo={lote?.valeAte && preco ? `Este valor vale até ${dataCurta(lote.valeAte)}` : undefined}
-              inicio={<Icone ios="ticket" android="confirmation_number" cor={c.tint} />}
-            />
-          ) : null}
-          {e.idadeMin !== null || e.idadeMax !== null ? (
-            <Linha
-              titulo={e.idadeMin !== null && e.idadeMax !== null ? `De ${e.idadeMin} a ${e.idadeMax} anos` : e.idadeMin !== null ? `A partir de ${e.idadeMin} anos` : `Até ${e.idadeMax} anos`}
-              inicio={<Icone ios="person.2" android="group" cor={c.tint} />}
-            />
-          ) : null}
-          {vagasRestantes !== null ? (
-            <Linha
-              titulo={lotado ? (e.listaEspera ? "Vagas esgotadas · lista de espera aberta" : "Vagas esgotadas") : plural(vagasRestantes, "vaga restante", "vagas restantes")}
-              subtitulo={e.inscricoesAte ? `Inscrições até ${dataCurta(e.inscricoesAte)}` : undefined}
-              inicio={<Icone ios="chair" android="event_seat" cor={c.tint} />}
-              ultima
-            />
-          ) : null}
-        </Grupo>
-        <Texto style={{ paddingHorizontal: 4 }}>{e.descricao}</Texto>
-        {e.observacaoChegada ? <Nota>{e.observacaoChegada}</Nota> : null}
+  const abertas = !passou && !minhaInscricao && e.exigeInscricao && !encerradas && !(lotado && !e.listaEspera);
+  const temPerguntas = e.perguntas.length > 0;
+  const recado = passou ? "Este evento já aconteceu." : !e.exigeInscricao ? "Não precisa de inscrição. É só chegar!" : encerradas ? `Inscrições encerradas em ${dataCurta(e.inscricoesAte as string)}.` : lotado && !e.listaEspera ? "As vagas acabaram." : null;
+  const detalhes = [
+    e.idadeMin !== null && e.idadeMax !== null ? `De ${e.idadeMin} a ${e.idadeMax} anos` : e.idadeMin !== null ? `A partir de ${e.idadeMin} anos` : e.idadeMax !== null ? `Até ${e.idadeMax} anos` : null,
+    abertas && vagasRestantes !== null ? (lotado ? "Lista de espera aberta" : plural(vagasRestantes, "vaga", "vagas")) : null,
+    abertas && e.inscricoesAte ? `inscrições até ${dataCurta(e.inscricoesAte)}` : null,
+  ].filter(Boolean).join(", ").replace(/^i/, "I");
 
-        {passou ? (
-          <Nota>Este evento já aconteceu.</Nota>
-        ) : minhaInscricao ? (
-          <Cartao>
-            <Kicker icone={<Icone ios="checkmark.circle.fill" android="check_circle" tamanho={16} cor={c.tint} />}>Você está inscrito</Kicker>
-            <SituacaoIngresso i={minhaInscricao} />
-            <Botao titulo="Ver meu ingresso" style={{ alignSelf: "flex-start", marginTop: 8 }} onPress={() => router.push({ pathname: "/ingresso/[id]", params: { id: minhaInscricao.id } })} />
-          </Cartao>
-        ) : !e.exigeInscricao ? (
-          <Nota tom="sucesso">Não precisa de inscrição. É só chegar!</Nota>
-        ) : encerradas ? (
-          <Nota>As inscrições encerraram em {dataCurta(e.inscricoesAte as string)}.</Nota>
-        ) : lotado && !e.listaEspera ? (
-          <Nota>As vagas acabaram.</Nota>
-        ) : !sessao ? (
-          <Cartao>
-            <Texto estilo="headline">Para se inscrever, entre com o seu celular</Texto>
-            <Texto estilo="subheadline" cor="labelSecondary">Leva um minuto e não precisa de senha.</Texto>
-            <Botao titulo="Entrar" style={{ alignSelf: "flex-start", marginTop: 8 }} onPress={() => router.push("/telefone")} />
-          </Cartao>
-        ) : (
-          <Cartao style={{ gap: 12 }}>
-            <Texto estilo="headline">Inscrição</Texto>
-            {e.perguntas.map((p) =>
-              p.tipo === "lista" && p.opcoes?.length ? (
-                <View key={p.id} style={{ gap: 6 }}>
-                  <Texto estilo="footnote" cor="labelSecondary" style={{ fontWeight: "600" }}>{p.rotulo}</Texto>
-                  <Chips rotulo={p.rotulo} valor={respostas[p.id] ?? ""} aoMudar={(v) => setRespostas({ ...respostas, [p.id]: v })} opcoes={p.opcoes.map((o) => ({ valor: o, nome: o }))} />
-                </View>
-              ) : (
-                <Campo
-                  key={p.id}
-                  rotulo={p.rotulo}
-                  value={respostas[p.id] ?? ""}
-                  onChangeText={(t) => setRespostas({ ...respostas, [p.id]: t })}
-                  multiline={p.sensivel}
-                  ajuda={p.sensivel ? "Só a equipe do evento vê. A informação é apagada depois do evento." : undefined}
-                />
-              ),
-            )}
-            {respondeuSaude ? (
-              <Grupo style={{ backgroundColor: c.bgElevated2 }}>
-                <Interruptor rotulo="Autorizo a equipe a usar essa informação de saúde só durante o evento" valor={aceitoSaude} aoMudar={setAceitoSaude} ultima />
-              </Grupo>
-            ) : null}
-            {erro ? <Texto cor="statusDanger">{erro}</Texto> : null}
-            <Botao
-              titulo={lotado ? "Entrar na lista de espera" : preco ? `Inscrever-me · ${reais(preco)}` : "Confirmar inscrição"}
-              bloco
-              carregando={inscrever.isPending}
-              disabled={faltaResposta || (respondeuSaude && !aceitoSaude)}
-              onPress={() => inscrever.mutate()}
-            />
-            {preco ? <Texto estilo="footnote" cor="labelSecondary">O pagamento é por Pix, na tela seguinte. A vaga fica guardada para você.</Texto> : null}
-          </Cartao>
-        )}
-        <Botao
-          titulo="Compartilhar"
-          variante="simples"
-          icone={<Icone ios="square.and.arrow.up" android="share" tamanho={18} cor={c.tint} />}
-          style={{ alignSelf: "flex-start" }}
-          onPress={() => Share.share({ message: `${e.titulo} — ${quando} · ${e.local}` }).catch(() => undefined)}
-        />
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bgBase }}>
+      <Tela contentInsetAdjustmentBehavior="never" contentContainerStyle={{ padding: 0, gap: 0, paddingBottom: 160 }}>
+        <Imagem valor={imagemDoEvento(e)} style={{ width: "100%", aspectRatio: 1.15 }} />
+        <View style={{ padding: 24, gap: 18 }}>
+          <Text accessibilityRole="header" style={{ fontFamily: SERIF_FORTE, fontSize: 32, lineHeight: 40, color: c.labelPrimary }}>{e.titulo}</Text>
+          <View style={{ gap: 14 }}>
+            <View style={{ flexDirection: "row", gap: 14 }}>
+              <Icone ios="calendar" android="calendar_month" tamanho={24} cor={c.tint} />
+              <Texto style={{ flex: 1 }}>{quando}</Texto>
+            </View>
+            <Pressable disabled={!e.endereco} accessibilityRole={e.endereco ? "link" : undefined} onPress={() => Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(e.endereco ?? "")}`)} style={{ flexDirection: "row", gap: 14 }}>
+              <Icone ios="mappin.and.ellipse" android="location_on" tamanho={24} cor={c.tint} />
+              <View style={{ flex: 1 }}>
+                <Texto>{e.local}</Texto>
+                {e.endereco ? <Texto estilo="subheadline" cor="tint">{e.endereco}</Texto> : e.exigeInscricao && !minhaInscricao && !passou ? <Texto estilo="subheadline" cor="labelSecondary">Endereço completo depois da inscrição</Texto> : null}
+              </View>
+            </Pressable>
+          </View>
+          <Texto style={{ fontSize: 18, lineHeight: 28 }}>{e.descricao}</Texto>
+          {e.observacaoChegada ? <Texto cor="labelSecondary">{e.observacaoChegada}</Texto> : null}
+          {detalhes ? <Texto estilo="subheadline" cor="labelSecondary">{detalhes}</Texto> : null}
+
+          {abertas && sessao && preenchendo ? (
+            <View style={{ gap: 18, marginTop: 8 }}>
+              <Texto estilo="title3">Para a sua inscrição</Texto>
+              {e.perguntas.map((p) =>
+                p.tipo === "lista" && p.opcoes?.length ? (
+                  <View key={p.id} style={{ gap: 8 }}>
+                    <Texto estilo="headline">{p.rotulo}</Texto>
+                    <Chips rotulo={p.rotulo} valor={respostas[p.id] ?? ""} aoMudar={(v) => setRespostas({ ...respostas, [p.id]: v })} opcoes={p.opcoes.map((o) => ({ valor: o, nome: o }))} />
+                  </View>
+                ) : (
+                  <Campo key={p.id} rotulo={p.rotulo} value={respostas[p.id] ?? ""} onChangeText={(t) => setRespostas({ ...respostas, [p.id]: t })} multiline={p.sensivel} ajuda={p.sensivel ? "Só a equipe do evento vê, e apagamos depois." : undefined} />
+                ),
+              )}
+              {respondeuSaude ? <Interruptor rotulo="Autorizo usar esta informação de saúde durante o evento" valor={aceitoSaude} aoMudar={setAceitoSaude} ultima /> : null}
+            </View>
+          ) : null}
+          <Botao
+            titulo="Compartilhar"
+            variante="simples"
+            style={{ alignSelf: "flex-start" }}
+            icone={<Icone ios="square.and.arrow.up" android="share" tamanho={20} cor={c.tint} />}
+            onPress={() => Share.share({ message: `${e.titulo}\n${quando}\n${e.local}` }).catch(() => undefined)}
+          />
+        </View>
       </Tela>
-    </>
+      <VoltarSobreImagem para={sessao ? "/agenda" : "/explorar"} />
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: c.bgBase, borderTopWidth: 1, borderTopColor: c.separator }}>
+        <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: 20, paddingTop: 14, paddingBottom: Math.max(18, baixo + 8), gap: 8 }}>
+          {erro ? <Texto estilo="subheadline" cor="statusDanger">{erro}</Texto> : null}
+          {minhaInscricao && !passou ? (
+            <Botao titulo={minhaInscricao.situacao === "aguardando_pagamento" ? "Pagar minha inscrição" : "Ver meu ingresso"} bloco onPress={() => router.push({ pathname: "/ingresso/[id]", params: { id: minhaInscricao.id } })} />
+          ) : recado ? (
+            <Texto estilo="headline" style={{ textAlign: "center", paddingVertical: 8 }}>{recado}</Texto>
+          ) : !sessao ? (
+            <Botao titulo="Entrar para se inscrever" bloco onPress={() => router.push("/telefone")} />
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+              <View>
+                <Texto estilo="title3">{preco ? reais(preco) : "Gratuito"}</Texto>
+                {preco && lote?.valeAte ? <Texto estilo="footnote" cor="labelSecondary">até {dataCurta(lote.valeAte)}</Texto> : null}
+              </View>
+              <Botao
+                titulo={temPerguntas && !preenchendo ? "Quero ir" : lotado ? "Entrar na espera" : preco ? "Ir para o Pix" : "Confirmar"}
+                bloco
+                style={{ flex: 1 }}
+                carregando={inscrever.isPending}
+                disabled={preenchendo && (faltaResposta || (respondeuSaude && !aceitoSaude))}
+                onPress={() => (temPerguntas && !preenchendo ? setPreenchendo(true) : inscrever.mutate())}
+              />
+            </View>
+          )}
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -192,11 +176,11 @@ export function MeusIngressos() {
           titulo={i.evento.titulo}
           subtitulo={
             <View style={{ gap: 4, alignItems: "flex-start" }}>
-              <Texto estilo="footnote" cor="labelSecondary">{intervalo(i.evento.inicio, i.evento.fim)} · {i.evento.local}</Texto>
+              <Texto estilo="footnote" cor="labelSecondary">{intervalo(i.evento.inicio, i.evento.fim)}</Texto>
               <SituacaoIngresso i={i.inscricao} />
             </View>
           }
-          inicio={<BlocoData momento={i.evento.inicio} mes />}
+          inicio={<Imagem valor={imagemDoEvento(i.evento)} style={{ width: 72, height: 72, borderRadius: raio.md }} />}
           ultima={n === itens.length - 1}
           onPress={() => router.push({ pathname: "/ingresso/[id]", params: { id: i.inscricao.id } })}
         />
@@ -209,7 +193,7 @@ export function MeusIngressos() {
       {proximos.length ? grupo(proximos) : null}
       {passados.length ? (
         <>
-          <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16, marginTop: 8 }}>Eventos que já passaram</Texto>
+          <Texto estilo="title3" style={{ marginTop: 20 }}>Já aconteceram</Texto>
           {grupo(passados)}
         </>
       ) : null}
@@ -239,12 +223,13 @@ export function Ingresso() {
   const { inscricao: i, evento: e } = ing;
   return (
     <Tela>
-      <Cartao style={{ gap: 6, alignItems: "stretch" }}>
-        <Kicker cor="accentMagenta">{e.publico}</Kicker>
-        <Texto estilo="title2">{e.titulo}</Texto>
-        <Texto estilo="subheadline">{intervalo(e.inicio, e.fim)}, {hora(e.inicio)} · {e.local}</Texto>
-        {e.endereco ? <Texto estilo="footnote" cor="labelSecondary">{e.endereco}</Texto> : null}
-        <View style={{ height: 1, backgroundColor: c.separator, marginVertical: 10 }} />
+      <Cartao style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+        <Imagem valor={imagemDoEvento(e)} style={{ width: "100%", aspectRatio: 2.3 }} />
+        <View style={{ padding: 20, gap: 4 }}>
+          <Text style={{ fontFamily: SERIF_FORTE, fontSize: 24, lineHeight: 31, color: c.labelPrimary }}>{e.titulo}</Text>
+          <Texto estilo="subheadline" cor="labelSecondary">{intervalo(e.inicio, e.fim)}, {hora(e.inicio)}</Texto>
+          <Texto estilo="subheadline" cor="labelSecondary">{e.endereco ?? e.local}</Texto>
+          <View style={{ height: 20 }} />
         {i.situacao === "confirmada" ? (
           <View style={{ alignItems: "center", gap: 10 }}>
             <View style={{ backgroundColor: "#ffffff", padding: 14, borderRadius: raio.lg }} accessible accessibilityLabel={`QR code do ingresso ${i.codigo}`}>
@@ -279,6 +264,7 @@ export function Ingresso() {
         ) : (
           <Nota>Esta inscrição foi cancelada.</Nota>
         )}
+        </View>
       </Cartao>
       {i.autorizacao === "pendente" ? (
         <Nota tom="atencao">Falta a autorização do responsável. Leve o termo assinado no dia, ou peça para ele falar com a secretaria.</Nota>
@@ -299,14 +285,14 @@ export function EventosParaCheckIn() {
   const lista = (q.data ?? []).filter((e) => e.exigeInscricao && new Date(e.fim).getTime() >= agora);
   return (
     <Tela>
-      <Texto cor="labelSecondary" style={{ paddingHorizontal: 4 }}>Leia o QR do ingresso na entrada ou procure a pessoa pelo nome.</Texto>
+      <Texto cor="labelSecondary">Leia o QR do ingresso na entrada ou procure a pessoa pelo nome.</Texto>
       {q.isLoading ? <Carregando /> : q.error ? <Erro erro={q.error} tentarDeNovo={() => q.refetch()} /> : lista.length ? (
         <Grupo>
           {lista.map((e, n) => (
             <Linha
               key={e.id}
               titulo={e.titulo}
-              subtitulo={`${intervalo(e.inicio, e.fim)} · ${e.local}`}
+              subtitulo={`${intervalo(e.inicio, e.fim)}, ${e.local}`}
               inicio={<BlocoData momento={e.inicio} mes />}
               ultima={n === lista.length - 1}
               onPress={() => router.push({ pathname: "/checkin/[id]", params: { id: e.id } })}
@@ -373,7 +359,7 @@ export function CheckIn() {
           <Icone ios="xmark" android="close" tamanho={18} cor={escuro ? "#ffffff" : c.labelSecondary} />
         </Pressable>
       </View>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+      <View style={{ paddingBottom: 8 }}>
         <Segmentado rotulo="Como dar entrada" valor={modo} aoMudar={setModo} opcoes={[{ valor: "camera", nome: "Ler o QR" }, { valor: "nome", nome: "Buscar pelo nome" }]} />
       </View>
 

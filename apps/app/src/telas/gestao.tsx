@@ -1,46 +1,29 @@
 /** Liderança no celular: tesouraria do mês, aprovar despesas, pedir despesa com foto, chamada da célula e enviar aviso. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  type Aviso, type Lancamento, type PublicoAviso, type TipoAviso, LIMITE_SEM_PASTOR, cuidaDePessoas, dataCurta, dataISO, dataPorExtenso,
-  hora, mascararReais, mascararTelefone, mesISO, mesPorExtenso, podeAprovar, podeEnviarAviso, prazoDaConta, precisaDoPastor, reais, somarDias, somarMeses,
+  ARTES, type Aviso, type Lancamento, type PublicoAviso, type TipoAviso, cuidaDePessoas, dataCurta, dataISO, dataPorExtenso,
+  hora, imagemDoAviso, mascararReais, mascararTelefone, mesISO, mesPorExtenso, podeAprovar, podeEnviarAviso, prazoDaConta, precisaDoPastor, reais, somarDias, somarMeses, sugerirArte,
 } from "@videira/dados";
 import { raio } from "@videira/tokens";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Linking, Platform, TextInput, View } from "react-native";
+import { Image, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { mensagem, useRepo } from "@/lib/consultas";
 import { usePessoa } from "@/lib/sessao";
 import {
-  Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, Kicker, Linha, Nota, Secao, Segmentado, Selo, Tela, Texto, Vazio,
+  Botao, Campo, Carregando, Cartao, Chips, Erro, Grupo, Icone, Interruptor, Kicker, Linha, Nota, Secao, Segmentado, Selo, Tela, Texto, Vazio,
 } from "@/ui";
-import { CartaoAviso } from "@/ui/aviso";
+import { Imagem } from "@/ui/imagem";
 import { avisar, confirmar } from "@/ui/dialogo";
-import { useCores } from "@/ui/tema";
+import { SERIF_FORTE, useCores } from "@/ui/tema";
 
 const vibrar = () => {
   if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 };
 
 const maiuscula = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
-
-/** Barra de quanto do orçamento já foi usado. */
-function BarraDeUso({ usado, previsto, rotulo }: { usado: number; previsto: number; rotulo: string }) {
-  const c = useCores();
-  const fracao = previsto > 0 ? usado / previsto : 0;
-  const passou = fracao > 1;
-  return (
-    <View style={{ gap: 4 }} accessible accessibilityLabel={`${rotulo}: ${reais(usado)} de ${reais(previsto)}`}>
-      <View style={{ height: 8, borderRadius: 4, backgroundColor: c.fillControl, overflow: "hidden" }}>
-        <View style={{ width: `${Math.min(100, Math.round(fracao * 100))}%`, height: 8, borderRadius: 4, backgroundColor: passou ? c.statusDanger : fracao > 0.85 ? c.statusWarning : c.tint }} />
-      </View>
-      <Texto estilo="footnote" cor="labelSecondary">
-        {rotulo}: {reais(usado)} de {reais(previsto)}{passou ? " · passou do previsto" : ""}
-      </Texto>
-    </View>
-  );
-}
 
 // ------------------------------------------------------------------ tesouraria
 
@@ -80,7 +63,7 @@ export function Tesouraria() {
             <Grupo>
               <Linha
                 titulo={`${d.paraAprovar.quantidade} ${d.paraAprovar.quantidade === 1 ? "despesa espera" : "despesas esperam"} aprovação`}
-                subtitulo={`${reais(d.paraAprovar.total)} · ${d.paraAprovar.queEuPossoAprovar ? `${d.paraAprovar.queEuPossoAprovar} com você` : "nenhuma com você"}`}
+                subtitulo={`${reais(d.paraAprovar.total)}, ${d.paraAprovar.queEuPossoAprovar ? `${d.paraAprovar.queEuPossoAprovar} com você` : "nenhuma com você"}`}
                 contador={d.paraAprovar.queEuPossoAprovar}
                 ultima
                 onPress={() => router.push("/voce/aprovar")}
@@ -106,7 +89,7 @@ export function Tesouraria() {
               onPress={() => router.push("/voce/contas")}
             />
           </Grupo>
-          <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 16 }}>
+          <Texto estilo="footnote" cor="labelSecondary">
             Para lançar entradas, conferir o extrato e tirar relatórios, use o painel no computador.
           </Texto>
         </>
@@ -122,6 +105,7 @@ export function AprovarDespesas() {
   const qc = useQueryClient();
   const pessoa = usePessoa();
   const q = useQuery({ queryKey: ["despesas-para-aprovar"], queryFn: () => repo.despesasParaAprovar() });
+  const c = useCores();
   const [recusando, setRecusando] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   const [feito, setFeito] = useState<string | null>(null);
@@ -159,38 +143,27 @@ export function AprovarDespesas() {
   const lista = q.data ?? [];
   return (
     <Tela>
-      <Texto estilo="footnote" cor="labelSecondary" style={{ paddingHorizontal: 4 }}>
-        Quem pede não aprova. Até {reais(LIMITE_SEM_PASTOR)}, a tesouraria ou um pastor aprova; acima disso, só um pastor.
-      </Texto>
       {feito ? <Nota tom="sucesso">{feito}</Nota> : null}
       {erro ? <Nota tom="atencao">{erro}</Nota> : null}
       {!lista.length ? <Vazio titulo="Nada para aprovar" texto="Quando alguém pedir uma despesa, ela aparece aqui." /> : null}
-      {lista.map((d) => {
+      {lista.map((d, indice) => {
         const l = d.lancamento;
+        const passa = d.orcamento ? d.orcamento.usado + l.valor > d.orcamento.previsto : false;
         const decisao = podeAprovar(pessoa, l);
         return (
-          <Cartao key={l.id} style={{ gap: 8 }}>
-            <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-              <View style={{ flex: 1 }}>
-                <Texto estilo="headline">{l.descricao}</Texto>
-                <Texto estilo="subheadline" cor="labelSecondary">{[d.categoria, d.centro].filter(Boolean).join(" · ") || "Sem categoria"}</Texto>
-              </View>
-              <Texto estilo="title3" style={{ fontVariant: ["tabular-nums"] }}>{reais(l.valor)}</Texto>
+          <View key={l.id} style={{ gap: 14, paddingVertical: 20, borderTopWidth: indice ? 1 : 0, borderTopColor: c.separator }}>
+            <View style={{ gap: 2 }}>
+              <Texto estilo="title1" style={{ fontVariant: ["tabular-nums"] }}>{reais(l.valor)}</Texto>
+              <Texto estilo="headline">{l.descricao}</Texto>
+              <Texto estilo="subheadline" cor="labelSecondary">
+                {d.pedidoPor}, {dataCurta(l.data)}{l.totalParcelas ? `, em ${l.totalParcelas} parcelas` : l.contaFixaId ? ", todo mês" : ""}{l.reembolsarParaId ? ", reembolso por Pix" : ""}
+              </Texto>
             </View>
-            <Texto estilo="footnote" cor="labelSecondary">
-              {l.totalParcelas ? `Em ${l.totalParcelas} parcelas, a primeira em ${dataCurta(l.data)}. ` : l.contaFixaId ? "Todo mês, até encerrar. " : ""}Pedido por {d.pedidoPor} · {dataCurta(l.data)}{l.reembolsarParaId ? " · reembolso por Pix" : ""}
-            </Texto>
-            {l.detalhe ? <Texto estilo="subheadline">{l.detalhe}</Texto> : null}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {precisaDoPastor(l.valor) ? <Selo texto="Acima de R$ 1.000,00: precisa de pastor" tom="atencao" /> : null}
-              {!l.comprovante ? <Selo texto="Sem nota" tom="erro" /> : null}
-            </View>
-            {d.orcamento ? (
-              <BarraDeUso usado={d.orcamento.usado + l.valor} previsto={d.orcamento.previsto} rotulo={`${d.orcamento.categoria} no mês, contando esta`} />
-            ) : null}
+            {l.detalhe ? <Texto>{l.detalhe}</Texto> : null}
+            {passa ? <Texto estilo="subheadline" cor="statusDanger">Passa do orçamento de {d.orcamento?.categoria}: {reais((d.orcamento?.usado ?? 0) + l.valor)} de {reais(d.orcamento?.previsto ?? 0)}</Texto> : d.orcamento ? <Texto estilo="subheadline" cor="labelSecondary">Cabe no orçamento de {d.orcamento.categoria}</Texto> : null}
             {l.comprovante ? (
-              <Botao titulo="Ver a nota" variante="simples" style={{ alignSelf: "flex-start" }} onPress={() => verNota((l.comprovante as { caminho: string }).caminho)} />
-            ) : null}
+              <Botao titulo="Ver a nota" variante="simples" style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} onPress={() => verNota((l.comprovante as { caminho: string }).caminho)} />
+            ) : <Texto estilo="subheadline" cor="statusDanger">Sem nota</Texto>}
             {decisao.pode ? (
               recusando === l.id ? (
                 <View style={{ gap: 8 }}>
@@ -201,15 +174,15 @@ export function AprovarDespesas() {
                   </View>
                 </View>
               ) : (
-                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                  <Botao titulo="Aprovar" carregando={aprovar.isPending && aprovar.variables?.id === l.id} onPress={() => aprovar.mutate(l)} />
-                  <Botao titulo="Recusar" variante="perigo-suave" onPress={() => { setRecusando(l.id); setMotivo(""); }} />
+                <View style={{ flexDirection: "row", gap: 12 }}>
+                  <Botao titulo="Recusar" variante="tingida" style={{ flex: 1 }} onPress={() => { setRecusando(l.id); setMotivo(""); }} />
+                  <Botao titulo="Aprovar" style={{ flex: 1 }} carregando={aprovar.isPending && aprovar.variables?.id === l.id} onPress={() => aprovar.mutate(l)} />
                 </View>
               )
             ) : (
               <Nota>{decisao.motivo}</Nota>
             )}
-          </Cartao>
+          </View>
         );
       })}
     </Tela>
@@ -453,7 +426,7 @@ export function Chamada() {
             <Texto estilo="headline">{dataPorExtenso(ch.data.encontro.data)}, {hora(ch.data.encontro.inicio)}</Texto>
             {ch.data.encontro.estudoTitulo ? <Texto estilo="subheadline" cor="labelSecondary">Estudo: {ch.data.encontro.estudoTitulo}</Texto> : null}
             <Texto estilo="subheadline" style={{ marginTop: 6 }}>{total} {total === 1 ? "presente" : "presentes"} de {membros.length + visitantes.length + novos.length}</Texto>
-            {ch.data.encontro.chamadaFeita ? <Selo texto="Chamada já enviada · dá para corrigir" tom="sucesso" /> : null}
+            {ch.data.encontro.chamadaFeita ? <Selo texto="Chamada já enviada, dá para corrigir" tom="sucesso" /> : null}
           </Cartao>
           <Secao titulo="Quem veio? Toque para marcar">
             <Grupo>{membros.map((i, n) => linha(i, n === membros.length - 1))}</Grupo>
@@ -505,6 +478,23 @@ export function Chamada() {
 
 // ------------------------------------------------------------------ enviar aviso
 
+/** No navegador a foto vem inteira: diminui antes de guardar. No celular, o seletor já comprime. */
+async function reduzirFoto(uri: string): Promise<string> {
+  if (Platform.OS !== "web") return uri;
+  const img = await new Promise<HTMLImageElement>((ok, falhou) => {
+    const i = new window.Image();
+    i.onload = () => ok(i);
+    i.onerror = () => falhou(new Error("Não deu para abrir esta foto. Tente outra."));
+    i.src = uri;
+  });
+  const escala = Math.min(1, 1200 / Math.max(img.width, img.height));
+  const tela = document.createElement("canvas");
+  tela.width = Math.round(img.width * escala);
+  tela.height = Math.round(img.height * escala);
+  tela.getContext("2d")?.drawImage(img, 0, 0, tela.width, tela.height);
+  return tela.toDataURL("image/jpeg", 0.75);
+}
+
 const GRUPOS = ["Jovens", "Casais", "Mulheres", "Adultos", "Liderança"];
 
 export function EnviarAviso() {
@@ -517,12 +507,19 @@ export function EnviarAviso() {
   const lideradas = useQuery({ queryKey: ["celulas-que-lidero"], queryFn: () => repo.celulasQueLidero() });
   const todas = useQuery({ queryKey: ["celulas"], queryFn: () => repo.celulas(), enabled: cuida });
   const opcoesCelula = (lideradas.data?.length ? lideradas.data : todas.data) ?? [];
-  const [tipo, setTipo] = useState<TipoAviso>("informativo");
+  const [tipo, setTipo] = useState<TipoAviso>("importante");
   const [publico, setPublico] = useState<PublicoAviso>(geral ? "todos" : "celula");
   const [celulaId, setCelulaId] = useState<string | null>(null);
   const [grupo, setGrupo] = useState("Jovens");
   const [titulo, setTitulo] = useState("");
   const [texto, setTexto] = useState("");
+  const c = useCores();
+  const [foto, setFoto] = useState<string | null>(null);
+  const [trocando, setTrocando] = useState(false);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [erroFoto, setErroFoto] = useState<string | null>(null);
+  // Enquanto ninguém escolhe, a ilustração acompanha o texto.
+  const imagem = foto ?? `arte:${sugerirArte(`${titulo} ${texto}`, publico)}`;
   const [enviado, setEnviado] = useState<{ aviso: Aviso; alcance: number } | null>(null);
   const celula = celulaId ?? opcoesCelula[0]?.id ?? null;
   const alvoCelula = publico === "celula" ? celula : null;
@@ -531,7 +528,7 @@ export function EnviarAviso() {
   const lider = Boolean(alvoCelula && lideradas.data?.some((x) => x.id === alvoCelula));
   const decisao = pessoa ? podeEnviarAviso(pessoa, tipo, publico, lider) : { pode: false, motivo: "" };
   const enviar = useMutation({
-    mutationFn: () => repo.enviarAviso({ tipo, titulo, texto, publico, celulaId: alvoCelula, grupo: alvoGrupo }),
+    mutationFn: () => repo.enviarAviso({ tipo, titulo, texto, imagem, publico, celulaId: alvoCelula, grupo: alvoGrupo }),
     onSuccess: (aviso) => {
       vibrar();
       setEnviado({ aviso, alcance: alcance.data ?? 0 });
@@ -543,56 +540,88 @@ export function EnviarAviso() {
   if (enviado) {
     return (
       <Tela>
-        <Nota tom="sucesso">Aviso enviado para {enviado.alcance} {enviado.alcance === 1 ? "pessoa" : "pessoas"}.</Nota>
-        <CartaoAviso aviso={enviado.aviso} agora={repo.agora()} />
-        <Botao titulo="Escrever outro aviso" variante="tingida" onPress={() => { setEnviado(null); setTitulo(""); setTexto(""); setTipo("informativo"); }} />
+        <Imagem valor={imagemDoAviso(enviado.aviso)} style={{ width: "100%", aspectRatio: 1.42, borderRadius: raio.xl }} />
+        <Texto estilo="title1">Aviso enviado</Texto>
+        <Texto cor="labelSecondary">{enviado.alcance === 1 ? "1 pessoa já pode ver" : `${enviado.alcance} pessoas já podem ver`} no Início do app.</Texto>
+        <Botao titulo="Ver como ficou" bloco onPress={() => router.push({ pathname: "/aviso/[id]", params: { id: enviado.aviso.id } })} />
+        <Botao titulo="Escrever outro" variante="simples" bloco onPress={() => { setEnviado(null); setTitulo(""); setTexto(""); setFoto(null); setTipo("importante"); }} />
       </Tela>
     );
   }
-  const previa: Aviso = {
-    id: "previa", igrejaId: "", tipo, titulo: titulo || "Título do aviso", texto: texto || "O texto do aviso aparece aqui.", publico, celulaId: alvoCelula, grupo: alvoGrupo,
-    eventoId: null, autorId: pessoa.id, autorNome: pessoa.nome, origem: null, publicadoEm: repo.agora(), lido: false,
-  };
   const opcoesPublico: { valor: PublicoAviso; nome: string }[] = [
     ...(geral ? [{ valor: "todos" as const, nome: "Toda a igreja" }] : []),
     ...(opcoesCelula.length ? [{ valor: "celula" as const, nome: "Uma célula" }] : []),
     ...(geral ? [{ valor: "grupo" as const, nome: "Um grupo" }] : []),
   ];
+  const pastor = papeis.includes("pastor");
+  const semContorno = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {};
+  async function escolherFoto() {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.6, allowsEditing: Platform.OS !== "web", aspect: [4, 3] });
+    const a = r.canceled ? null : r.assets[0];
+    if (!a) return;
+    setEnviandoFoto(true);
+    setErroFoto(null);
+    try {
+      setFoto(await repo.enviarImagem({ nome: a.fileName ?? "foto.jpg", tipo: Platform.OS === "web" ? "image/jpeg" : (a.mimeType ?? "image/jpeg"), dados: await reduzirFoto(a.uri) }));
+      setTrocando(false);
+    } catch (e) {
+      setErroFoto(mensagem(e));
+    } finally {
+      setEnviandoFoto(false);
+    }
+  }
   return (
-    <Tela>
-      <View style={{ gap: 6 }}>
-        <Texto estilo="footnote" cor="labelSecondary" style={{ fontWeight: "600" }}>Tipo</Texto>
-        <Segmentado rotulo="Tipo do aviso" valor={tipo} aoMudar={setTipo} opcoes={[{ valor: "informativo", nome: "Informativo" }, { valor: "importante", nome: "Importante" }, { valor: "urgente", nome: "Urgente" }]} />
-        <Texto estilo="footnote" cor="labelSecondary">
-          {tipo === "urgente" ? "Urgente toca mesmo no silencioso. Use só para emergências." : tipo === "importante" ? "Importante aparece em destaque no Início." : "Informativo entra na lista de avisos."}
-        </Texto>
+    <Tela contentContainerStyle={{ gap: 20 }}>
+      <View>
+        <Imagem valor={imagem} style={{ width: "100%", aspectRatio: 1.42, borderRadius: raio.xl }} />
+        <Pressable
+          onPress={() => setTrocando(!trocando)}
+          accessibilityRole="button"
+          style={{ position: "absolute", right: 12, bottom: 12, minHeight: 44, borderRadius: 22, paddingHorizontal: 18, flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: c.bgBase }}
+        >
+          <Icone ios="photo" android="image" tamanho={20} cor={c.labelPrimary} />
+          <Texto estilo="subheadline" style={{ fontWeight: "600" }}>{trocando ? "Pronto" : "Trocar imagem"}</Texto>
+        </Pressable>
       </View>
-      <View style={{ gap: 6 }}>
-        <Texto estilo="footnote" cor="labelSecondary" style={{ fontWeight: "600" }}>Para quem</Texto>
+      {trocando ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+          <Pressable onPress={escolherFoto} accessibilityRole="button" style={{ width: 96, gap: 6 }}>
+            <View style={{ width: 96, height: 96, borderRadius: raio.lg, backgroundColor: c.tintSoft, alignItems: "center", justifyContent: "center" }}>
+              {enviandoFoto ? <Carregando /> : <Icone ios="camera" android="add_a_photo" tamanho={30} cor={c.tint} />}
+            </View>
+            <Texto estilo="footnote" style={{ textAlign: "center" }}>Minha foto</Texto>
+          </Pressable>
+          {ARTES.map((a) => (
+            <Pressable key={a.id} onPress={() => setFoto(`arte:${a.id}`)} accessibilityRole="button" accessibilityState={{ selected: imagem === `arte:${a.id}` }} style={{ width: 96, gap: 6 }}>
+              <Imagem valor={`arte:${a.id}`} style={{ width: 96, height: 96, borderRadius: raio.lg, borderWidth: imagem === `arte:${a.id}` ? 4 : 0, borderColor: c.tint }} />
+              <Texto estilo="footnote" style={{ textAlign: "center" }}>{a.nome}</Texto>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      {erroFoto ? <Texto cor="statusDanger">{erroFoto}</Texto> : null}
+      <View style={{ gap: 4 }}>
+        <TextInput accessibilityLabel="Título do aviso" value={titulo} onChangeText={setTitulo} maxLength={70} placeholder="Título do aviso" placeholderTextColor={c.labelTertiary} style={{ fontFamily: SERIF_FORTE, fontSize: 26, lineHeight: 34, minHeight: 48, color: c.labelPrimary, ...semContorno }} />
+        <TextInput accessibilityLabel="Texto do aviso" value={texto} onChangeText={setTexto} maxLength={400} multiline placeholder="O que as pessoas precisam saber?" placeholderTextColor={c.labelTertiary} style={{ fontSize: 18, lineHeight: 27, minHeight: 110, color: c.labelPrimary, textAlignVertical: "top", ...semContorno }} />
+        {texto.length > 320 ? <Texto estilo="footnote" cor="labelSecondary">Faltam {400 - texto.length} letras</Texto> : null}
+      </View>
+      <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: c.separator, paddingTop: 20 }}>
+        <Texto estilo="headline">Para quem</Texto>
         <Chips rotulo="Para quem" valor={publico} aoMudar={setPublico} opcoes={opcoesPublico} />
-        {publico === "celula" && opcoesCelula.length > 1 ? (
-          <Chips rotulo="Qual célula" valor={celula ?? ""} aoMudar={setCelulaId} opcoes={opcoesCelula.map((x) => ({ valor: x.id, nome: x.nome }))} />
-        ) : null}
+        {publico === "celula" && opcoesCelula.length > 1 ? <Chips rotulo="Qual célula" valor={celula ?? ""} aoMudar={setCelulaId} opcoes={opcoesCelula.map((x) => ({ valor: x.id, nome: x.nome }))} /> : null}
         {publico === "grupo" ? <Chips rotulo="Qual grupo" valor={grupo} aoMudar={setGrupo} opcoes={GRUPOS.map((g) => ({ valor: g, nome: g }))} /> : null}
-        <Texto estilo="footnote" cor="labelSecondary">
-          {alcance.data !== undefined ? `Vai para ${alcance.data} ${alcance.data === 1 ? "pessoa" : "pessoas"} com o app.` : " "}
-        </Texto>
       </View>
-      <Campo rotulo="Título" value={titulo} onChangeText={setTitulo} maxLength={70} placeholder="Ex.: Culto de domingo com Santa Ceia" />
-      <Campo rotulo="Texto" value={texto} onChangeText={setTexto} maxLength={400} multiline ajuda={`${texto.length} de 400 letras`} />
-      <Secao titulo="Como vai aparecer">
-        <CartaoAviso aviso={previa} agora={repo.agora()} />
-      </Secao>
+      {pastor ? <Interruptor rotulo="É urgente" ajuda="Só para mudança de última hora" valor={tipo === "urgente"} aoMudar={(v) => setTipo(v ? "urgente" : "importante")} ultima /> : null}
       {!decisao.pode ? <Nota tom="atencao">{decisao.motivo}</Nota> : null}
       {enviar.error ? <Texto cor="statusDanger">{mensagem(enviar.error)}</Texto> : null}
       <Botao
-        titulo={tipo === "urgente" ? "Enviar aviso urgente" : "Enviar aviso"}
+        titulo={alcance.data !== undefined ? `Enviar para ${alcance.data} ${alcance.data === 1 ? "pessoa" : "pessoas"}` : "Enviar"}
         variante={tipo === "urgente" ? "perigo" : "primaria"}
         bloco
-        disabled={!decisao.pode || !titulo.trim() || !texto.trim()}
+        disabled={!decisao.pode || !titulo.trim() || !texto.trim() || enviandoFoto}
         carregando={enviar.isPending}
         onPress={async () => {
-          if (tipo === "urgente" && !(await confirmar({ titulo: "Enviar aviso urgente?", texto: `Vai tocar mesmo no silencioso de ${alcance.data ?? 0} pessoas.`, botao: "Enviar", destrutivo: true }))) return;
+          if (tipo === "urgente" && !(await confirmar({ titulo: "Enviar aviso urgente?", texto: `Vai aparecer primeiro para ${alcance.data ?? 0} pessoas.`, botao: "Enviar", destrutivo: true }))) return;
           enviar.mutate();
         }}
       />

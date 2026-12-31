@@ -878,6 +878,14 @@ export class RepositorioDemo implements Repositorio {
     return this.alcance(publico, celulaId, grupo);
   }
 
+  async enviarImagem({ dados }: { nome: string; tipo: string; dados: Blob | string }) {
+    if (typeof dados === "string") return dados;
+    const bytes = new Uint8Array(await dados.arrayBuffer());
+    let texto = "";
+    for (const b of bytes) texto += String.fromCharCode(b);
+    return `data:${dados.type};base64,${btoa(texto)}`;
+  }
+
   async enviarAviso(a: NovoAviso) {
     await this.pronto();
     const p = this.eu();
@@ -886,7 +894,7 @@ export class RepositorioDemo implements Repositorio {
     if (!d.pode) throw new ErroDeRegra(d.motivo ?? "Não é possível enviar este aviso.");
     if (!a.titulo.trim() || !a.texto.trim()) throw new ErroDeRegra("Escreva o título e o texto do aviso.");
     const novo = {
-      id: this.id("av"), igrejaId: this.base.igreja.id, tipo: a.tipo, titulo: a.titulo.trim(), texto: a.texto.trim(), publico: a.publico,
+      id: this.id("av"), igrejaId: this.base.igreja.id, tipo: a.tipo, titulo: a.titulo.trim(), texto: a.texto.trim(), imagem: a.imagem ?? null, publico: a.publico,
       celulaId: a.celulaId ?? null, grupo: a.grupo ?? null, eventoId: a.eventoId ?? null, autorId: p.id, autorNome: p.nome, origem: null,
       publicadoEm: a.agendadoPara ?? this.carimbo(), lidoPor: [p.id],
     };

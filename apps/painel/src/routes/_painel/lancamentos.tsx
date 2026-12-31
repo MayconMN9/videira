@@ -83,7 +83,7 @@ function Lancamentos() {
     <div className="flex flex-col gap-6">
       <Cabecalho
         titulo={filtrandoAprovacao ? "Aprovações" : "Lançamentos"}
-        subtitulo={`Tesouraria · ${mes ? mesPorExtenso(mes) : "todos os meses"}${repo.modo === "demo" ? " · dados de exemplo" : ""}`}
+        subtitulo={`Tesouraria · ${mes ? mesPorExtenso(mes) : "todos os meses"}`}
         acoes={
           pessoa && lancaNaTesouraria(pessoa) ? (
             <>
